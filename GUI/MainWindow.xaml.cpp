@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "MainWindow.xaml.h"
 #include "app_log.h"
+#include "model-io/protection.h"
 #if __has_include("MainWindow.xaml.g.hpp")
 #include "MainWindow.xaml.g.hpp"
 #elif __has_include("MainWindow.xaml.g.hpp.backup")
@@ -188,6 +189,8 @@ void MainWindow::build_interface()
 
 void MainWindow::connect_events()
 {
+    root_.FindName(L"PublishersButton").as<Button>().Click([this](auto&&, auto&&) { manage_publishers(); });
+    root_.FindName(L"AuthorizationButton").as<Button>().Click([this](auto&&, auto&&) { enroll_device(); });
     open_button_.Click([this](auto&&, auto&&) { pick_file(); });
     measure_button_.Checked([this](auto &&, auto &&) {
         if (!updating_measure_button_)
@@ -460,8 +463,139 @@ void MainWindow::set_flip_y(bool enabled)
     }
     else scene_panel_.RenderTransform(Microsoft::UI::Xaml::Media::Transform{nullptr});
 }
+winrt::fire_and_forget MainWindow::install_license(std::filesystem::path path)
+{
+    auto lifetime = get_strong();
+    try
+    {
+        winrt::apartment_context ui;
+        co_await winrt::resume_background();
+        bool ok = gs::io::import_license(path);
+        co_await ui;
+        if (!closing_) set_status(ok ? L"授权已导入，请打开加密模型" : L"许可无效，请核对发布公钥和授权设备");
+    }
+    catch (...) { log_current_exception("license_import_failed"); }
+}
+winrt::fire_and_forget MainWindow::manage_publishers(std::filesystem::path path)
+{
+    auto lifetime = get_strong();
+    try
+    {
+        winrt::apartment_context ui;
+        std::wstring message;
+        while (!closing_)
+        {
+            std::wstring id;
+            if (path.empty())
+            {
+                co_await winrt::resume_background();
+                auto items = gs::io::list_publishers();
+                co_await ui;
+                if (closing_) co_return;
+                ContentDialog dialog;
+                dialog.XamlRoot(root_.XamlRoot());
+                dialog.Title(box_value(L"发布者公钥"));
+                StackPanel panel;
+                panel.Spacing(10);
+                TextBlock hint;
+                hint.Text(message.empty() ? (items.empty() ? L"尚未添加公钥。请从可信发布者获取 .gspub 文件。" : L"选择用户导入的公钥可移除信任。随程序部署的公钥为只读。") : message.c_str());
+                hint.TextWrapping(TextWrapping::Wrap);
+                panel.Children().Append(hint);
+                ListView list;
+                list.MaxHeight(300);
+                for (auto &item : items)
+                {
+                    TextBlock row;
+                    row.Text((item.deployed ? L"程序部署 · 只读" : L"用户导入") + std::wstring(L"  /  SHA-256\n") + item.fingerprint.substr(0,32) + L"\n" + item.fingerprint.substr(32));
+                    row.IsTextSelectionEnabled(true);
+                    list.Items().Append(row);
+                }
+                panel.Children().Append(list);
+                dialog.Content(panel);
+                dialog.PrimaryButtonText(L"导入公钥");
+                dialog.SecondaryButtonText(L"移除所选");
+                dialog.IsSecondaryButtonEnabled(false);
+                auto token = list.SelectionChanged([&](auto&&,auto&&) {
+                    auto i = list.SelectedIndex();
+                    dialog.IsSecondaryButtonEnabled(i >= 0 && !items.at(i).deployed);
+                });
+                dialog.CloseButtonText(L"完成");
+                auto result = co_await dialog.ShowAsync();
+                list.SelectionChanged(token);
+                if (closing_ || result == ContentDialogResult::None) co_return;
+                if (result == ContentDialogResult::Secondary) id = items.at(list.SelectedIndex()).fingerprint;
+                else
+                {
+                    Windows::Storage::Pickers::FileOpenPicker picker;
+                    picker.FileTypeFilter().Append(L".gspub");
+                    winrt::check_hresult(picker.as<IInitializeWithWindow>()->Initialize(hwnd_));
+                    auto file = co_await picker.PickSingleFileAsync();
+                    if (closing_ || !file) co_return;
+                    path = file.Path().c_str();
+                }
+            }
+            bool adding = !path.empty();
+            if (adding)
+            {
+                co_await winrt::resume_background();
+                id = gs::io::publisher_fingerprint(path);
+                co_await ui;
+                if (closing_) co_return;
+                if (id.empty()) { message = L"公钥无效，请选择完整的 .gspub 文件。"; path.clear(); continue; }
+            }
+            ContentDialog confirm;
+            confirm.XamlRoot(root_.XamlRoot());
+            confirm.Title(box_value(adding ? L"信任此发布者？" : L"移除此公钥？"));
+            std::wstring note = adding ? L"请向发布者核对 SHA-256 指纹" : L"保留已有许可证，后续打开需重新信任此公钥。";
+            confirm.Content(box_value(note + L"\n" + id.substr(0,32) + L"\n" + id.substr(32)));
+            confirm.PrimaryButtonText(adding ? L"信任并导入" : L"移除");
+            confirm.CloseButtonText(L"取消");
+            auto choice = co_await confirm.ShowAsync();
+            if (closing_) co_return;
+            if (choice == ContentDialogResult::Primary)
+            {
+                co_await winrt::resume_background();
+                bool ok = adding ? gs::io::import_publisher(path,id) : gs::io::remove_publisher(id);
+                co_await ui;
+                message = adding ? (ok ? L"已导入发布公钥" : L"公钥已存在、冲突或文件不可用") : (ok ? L"已移除发布公钥" : L"无法移除此公钥");
+            }
+            path.clear();
+        }
+    }
+    catch (...) { if (!closing_) set_status(L"无法管理发布公钥，请检查文件及目录权限"); }
+}
+winrt::fire_and_forget MainWindow::enroll_device()
+{
+    auto lifetime = get_strong();
+    try
+    {
+        ContentDialog dialog;
+        dialog.XamlRoot(root_.XamlRoot());
+        dialog.Title(box_value(L"模型授权"));
+        dialog.Content(box_value(L"已有 .gslic 许可证？可直接拖入窗口或用“打开模型”导入。申请新授权时优先使用 TPM，软件密钥仅用于兼容设备，保护较弱。"));
+        dialog.PrimaryButtonText(L"TPM 请求");
+        dialog.SecondaryButtonText(L"软件请求");
+        dialog.CloseButtonText(L"取消");
+        auto result = co_await dialog.ShowAsync();
+        if (closing_ || result == ContentDialogResult::None) co_return;
+        Windows::Storage::Pickers::FolderPicker picker;
+        picker.FileTypeFilter().Append(L"*");
+        winrt::check_hresult(picker.as<IInitializeWithWindow>()->Initialize(hwnd_));
+        auto folder = co_await picker.PickSingleFolderAsync();
+        if (!folder || closing_) co_return;
+        auto path = std::filesystem::path(folder.Path().c_str()) / (L"Device-" + std::to_wstring(GetTickCount64()) + L".gsreq");
+        winrt::apartment_context ui;
+        co_await winrt::resume_background();
+        bool ok = gs::io::export_device_request(path, result == ContentDialogResult::Secondary);
+        co_await ui;
+        if (!closing_) set_status(ok ? L"已导出 .gsreq，请将请求交给发布者" : L"无法创建设备请求，请检查密钥提供程序及目标目录");
+    }
+    catch (...) { log_current_exception("device_request_failed"); }
+}
 void MainWindow::open_path(std::filesystem::path path)
 {
+    if (!_wcsicmp(path.extension().c_str(), L".gspub")) { manage_publishers(std::move(path)); return; }
+    if (!_wcsicmp(path.extension().c_str(), L".gslic")) { install_license(std::move(path)); return; }
     if (!engine_) return;
     viewer::log::write("info", "model_open_requested",
                        {{"extension", viewer::log::utf8(path.extension().wstring())}});
@@ -503,6 +637,10 @@ winrt::fire_and_forget MainWindow::pick_file()
         Windows::Storage::Pickers::FileOpenPicker picker;
         picker.FileTypeFilter().Append(L".ply");
         picker.FileTypeFilter().Append(L".spz");
+        picker.FileTypeFilter().Append(L".eply");
+        picker.FileTypeFilter().Append(L".espz");
+        picker.FileTypeFilter().Append(L".gspub");
+        picker.FileTypeFilter().Append(L".gslic");
         auto initialize = picker.as<IInitializeWithWindow>();
         winrt::check_hresult(initialize->Initialize(hwnd_));
         auto file = co_await picker.PickSingleFileAsync();
@@ -672,7 +810,10 @@ void MainWindow::update_engine()
                      (std::holds_alternative<gs::render::RenderError>(*event.error) &&
                       std::get<gs::render::RenderError>(*event.error).code ==
                           gs::render::RenderErrorCode::OutOfVideoMemory));
-                set_status(out_of_memory ? L"内存或显存不足，当前模型仍可浏览" : L"无法打开此模型文件");
+                if (event.error && std::holds_alternative<gs::io::LoadError>(*event.error) &&
+                    std::get<gs::io::LoadError>(*event.error).diagnostic == "Model authorization required")
+                    set_status(L"未找到有效授权，请确认发布公钥并手动拖入本机 .gslic 许可证");
+                else set_status(out_of_memory ? L"内存或显存不足，当前模型仍可浏览" : L"无法打开此模型文件");
             }
             break;
         case Kind::SceneCleared:

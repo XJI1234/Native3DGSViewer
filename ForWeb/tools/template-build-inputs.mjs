@@ -13,6 +13,6 @@ export async function walk(root, prefix = '') {
 export async function inputs(root) {
     const files = [];
     for (const directory of ['src', 'scripts', 'vendor']) files.push(...(await walk(root + '/' + directory)).map(file => ({ ...file, path: directory + '/' + file.path })));
-    for (const path of ['package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'vite.config.ts', 'index.html']) files.push({ path, sha256: hash(await readFile(root + '/' + path)) });
+    for (const path of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'vite.config.ts', 'index.html']) files.push({ path, sha256: hash(await readFile(root + '/' + path)) });
     return files.sort((a, b) => a.path.localeCompare(b.path));
 }

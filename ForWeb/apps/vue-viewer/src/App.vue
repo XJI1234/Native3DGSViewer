@@ -12,7 +12,9 @@ import {
 import "./style.css";
 const host = ref<HTMLElement | null>(null),
   file = ref<HTMLInputElement | null>(null);
+const showcase = import.meta.env.VITE_SHOWCASE_MODEL?.trim() ?? "";
 const options = {
+  limits: { cpuBytes: 1024 * 2 ** 20 },
   decoder: { mode: "auto" as const, threads: 4 },
   sorting: { mode: "adaptive" as const },
   assets: {
@@ -26,6 +28,10 @@ const options = {
 const { engine, snapshot, initializationError } = useNative3DGS(host, options);
 const session = shallowRef<ViewerSession | null>(null);
 const ui = shallowRef({
+  folderModels: [] as string[],
+  publishers: [] as string[],
+  authorization: "",
+  authorizing: false,
   name: "",
   candidate: "",
   message: "",
@@ -44,6 +50,8 @@ const stop = watch(
     if (!instance) return;
     const viewer = new ViewerSession(instance);
     session.value = viewer;
+    if (!showcase) void viewer.refreshPublishers();
+    viewer.openShowcase(showcase);
     ui.value = viewer.getSnapshot();
     const unsubscribe = viewer.subscribe(() => {
       ui.value = viewer.getSnapshot();
@@ -80,15 +88,19 @@ const message = computed(() =>
 );
 const progress = computed(() => snapshot.value?.progress);
 const pick = () => file.value?.click();
+function selectDirectory(event: Event) {
+  const input = event.target as HTMLInputElement;
+  session.value?.setFolder(Array.from(input.files ?? []));
+  input.value = "";
+}
 function selectFile(event: Event) {
   const input = event.target as HTMLInputElement;
-  const model = input.files?.[0];
-  if (model) session.value?.openFile(model);
+  session.value?.openGroup(Array.from(input.files ?? []));
   input.value = "";
 }
 function drop(event: DragEvent) {
-  const model = event.dataTransfer?.files[0];
-  if (model && ready.value) session.value?.openFile(model);
+  if (ready.value)
+    session.value?.openGroup(Array.from(event.dataTransfer?.files ?? []));
 }
 </script>
 <template>
@@ -113,7 +125,8 @@ function drop(event: DragEvent) {
         class="sr-only"
         aria-label="选择模型文件"
         type="file"
-        accept=".ply,.spz"
+        multiple
+        accept=".ply,.spz,.eply,.espz,.gslic,.gspub"
         tabindex="-1"
         @change="selectFile"
       />
@@ -181,7 +194,7 @@ function drop(event: DragEvent) {
             {{
               busy
                 ? "加载进度显示在信息面板。"
-                : "选择本地 PLY 或 SPZ 文件，也可以将文件拖入视口。"
+                : "可打开或拖入 PLY、SPZ、EPLY 和 ESPZ 文件。"
             }}
           </p>
           <button v-if="!busy" :disabled="!ready" @click="pick">
@@ -194,6 +207,62 @@ function drop(event: DragEvent) {
         </p>
       </div>
       <aside class="panel" id="inspector" :hidden="!panel">
+        <section v-if="!showcase" class="authorization">
+          <h2>模型授权</h2>
+          <label
+            >选择模型目录<input
+              type="file"
+              webkitdirectory
+              :disabled="!ready || ui.authorizing"
+              @change="selectDirectory"
+          /></label>
+          <button
+            v-for="path in ui.folderModels"
+            :key="path"
+            @click="session?.openFolderModel(path)"
+          >
+            {{ path }}
+          </button>
+          <details>
+            <summary>发布公钥（{{ ui.publishers.length }}）</summary>
+            <label
+              >导入公钥<input
+                type="file"
+                accept=".gspub"
+                :disabled="!ready || ui.authorizing"
+                @change="selectFile"
+            /></label>
+            <div v-for="id in ui.publishers" :key="id">
+              <p>
+                SHA-256 <code>{{ id }}</code>
+              </p>
+              <button
+                :disabled="ui.authorizing"
+                @click="session?.managePublisher(id)"
+              >
+                移除公钥
+              </button>
+            </div>
+            <p>这里只列出本浏览器导入的公钥。站点预置公钥由管理员管理。</p>
+          </details>
+          <p>
+            选择目录可自动匹配同名许可证。也可同时选择模型与许可，或手动导入。
+          </p>
+          <button
+            :disabled="!ready || ui.authorizing"
+            @click="session?.authorize()"
+          >
+            导出设备请求
+          </button>
+          <label
+            >导入许可证<input
+              type="file"
+              accept=".gslic"
+              :disabled="!ready || ui.authorizing"
+              @change="selectFile"
+          /></label>
+          <p aria-live="polite">{{ ui.authorization }}</p>
+        </section>
         <section>
           <h2>场景信息</h2>
           <dl class="metrics">

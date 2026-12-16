@@ -1,0 +1,3 @@
+# Bundled local tarball is verified by the lockfile and release manifest.
+minimumReleaseAgeExclude:
+  - '@native3dgs/web@0.3.1'

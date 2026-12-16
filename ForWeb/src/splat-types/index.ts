@@ -76,8 +76,21 @@ export interface Progress {
     readonly done: number;
     readonly total: number | null;
 }
+export interface ModelProtection {
+    readonly privateKey: CryptoKey;
+    readonly fingerprint: Uint8Array<ArrayBuffer>;
+    readonly publisher: Uint8Array<ArrayBuffer>;
+    readonly license: Uint8Array<ArrayBuffer>;
+}
 export type Source =
-    | { kind: 'blob'; blob: Blob; name?: string; plyCoordinates?: 'rdf' | 'rub' }
+    | { kind: 'showcase'; modelId: string; plyCoordinates?: 'rdf' | 'rub' }
+    | {
+          kind: 'blob';
+          blob: Blob;
+          protection?: ModelProtection;
+          name?: string;
+          plyCoordinates?: 'rdf' | 'rub';
+      }
     | { kind: 'url'; url: string; plyCoordinates?: 'rdf' | 'rub' };
 export interface Limits {
     readonly inputBytes: number;

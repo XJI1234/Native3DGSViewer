@@ -16,7 +16,7 @@ namespace gs::io::detail
 
 constexpr uint32_t kSceneMagic = 0x47535343;
 constexpr uint32_t kStatusMagic = 0x47535354;
-constexpr uint32_t kProtocolVersion = 1;
+constexpr uint32_t kProtocolVersion = 2;
 constexpr size_t kArrayCount = 6;
 
 enum ArrayIndex : size_t

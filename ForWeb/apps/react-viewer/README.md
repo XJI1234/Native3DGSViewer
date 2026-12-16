@@ -1,6 +1,8 @@
 # Native3DGS React 查看器模板
 
-独立项目，版本 `0.2.2-preview.4`。使用安装后的 `@native3dgs/web` 公开接口及 `/react` 适配器，不引用仓库内部源码。模板源码包自带 `vendor/native3dgs-web-0.2.2-preview.4.tgz`，不需要先发布到 npm。锁文件固定全部依赖。
+独立项目，版本 `0.3.1`。使用安装后的 `@native3dgs/web` 公开接口及 `/react` 适配器，不引用仓库内部源码。模板源码包自带 `vendor/native3dgs-web-0.3.1.tgz`，不需要先发布到 npm。锁文件固定全部依赖。
+
+[本地许可和可选自动展示](#031-模型授权)
 
 ## 快速开始
 
@@ -60,7 +62,7 @@ $env:VIEWER_BASE = '/viewer/'
 pnpm build
 ```
 
-将生成目录部署到同一`/viewer/`路径。preview.4 默认使用 auto/4 多线程 WASM 与 adaptive 排序；Vite dev/preview 已配置 COOP/COEP。生产服务器必须添加这些头才能自动启用 pthreads；缺少隔离时 auto 仍可回退单线程。CSP应允许应用脚本、同源Worker、WASM执行及必要模型connect-src；按网站实际域名配置，不能让资源请求返回登录页或跨域重定向。
+将生成目录部署到同一`/viewer/`路径。0.3.1 默认使用 auto/4 多线程 WASM 与 adaptive 排序；Vite dev/preview 已配置 COOP/COEP。生产服务器必须添加这些头才能自动启用 pthreads；缺少隔离时 auto 仍可回退单线程。CSP应允许应用脚本、同源Worker、WASM执行及必要模型connect-src；按网站实际域名配置，不能让资源请求返回登录页或跨域重定向。
 
 ### Nginx 部署排错
 
@@ -90,10 +92,10 @@ location = /gs-assets/threaded/decoder.mjs {
 
 完整配置与排查流程见仓库 [Web SDK 部署说明](../../docs/SDK-guide.md#12-nginx-的解码资产-mime-配置)。独立模板源码包用户可直接按本节操作。增强解码需要 COOP/COEP；这些头不能修复错误 MIME 或替代 HTTPS。
 
-升级SDK时替换vendor中的tarball、更新package.json文件依赖并重新生成pnpm-lock.yaml；运行unit/typecheck/build及真实浏览器加载/翻转/卸载验收，再发布。两模板故意各自携带相同viewer/style/tests以保持解压即用；维护时同时更新，仓库工具校验一致性。SDK与模板均为preview，附于原生v0.2.2 release，实际来源commit/hash以MANIFEST.json为准。模型和SparkJS不随包分发；第三方许可在安装包资源licenses中，仓库自有代码遵循仓库所有者条款。
+升级SDK时替换vendor中的tarball、更新package.json文件依赖并重新生成pnpm-lock.yaml；运行unit/typecheck/build及真实浏览器加载/翻转/卸载验收，再发布。两模板故意各自携带相同viewer/style/tests以保持解压即用；维护时同时更新，仓库工具校验一致性。SDK与模板版本为 0.3.1，实际来源commit/hash以MANIFEST.json为准。模型和SparkJS不随包分发；第三方许可在安装包资源licenses中，仓库自有代码遵循仓库所有者条款。
 
 
-## preview.4 默认特性与迁移
+## 0.3.1 默认特性与迁移
 
 模板通过公开 EngineOptions 配置 `decoder: {mode:'auto',threads:4}` 与
 `sorting: {mode:'adaptive'}`，并在诊断面板展示实际解码路径和排序状态。
@@ -123,10 +125,51 @@ SH 和裁剪，仅在小位移时暂时复用透明度顺序，截图强制刷�
 [仓库迁移指南](https://github.com/XJI1234/Native3DGSViewer/blob/codex/web-sdk-preview3/ForWeb/docs/SDK-migration-preview3.md)。
 
 新版源码包内 MANIFEST.json 记录实际模板和 SDK 提交、文件完整性清单；
-Release 不附独立哈希文件。Web 包独立于原生 v0.2.2 tag，不表示发布 npm。
+Release 不附独立哈希文件。Web 包使用 v0.3.1 标签，模板使用内附 SDK。
 
-## preview.4 的 SPZ v4 路径
+## 0.3.1 的 SPZ v4 路径
 
 v4 逐属性 Zstd 解压到 OPFS，再以有界 WASM 批次保留全部点和 SH0–3；支持单线程与隔离站点的 pthreads。两份完整 v4 样例已纳入生产模板验收。信息面板显示公共 snapshot.decoder 的 WASM 堆高水位和每批点数；缺失诊断显示“未提供”。堆值不代表浏览器 RSS。
 
 在创建配置中设置 `limits: { cpuBytes: 64 * 2 ** 20 }` 可降低 CPU 策略预算，auto 会缩小批次并在需要时回退单线程；仍需足够 GPU 与 OPFS 配额。升级必须一起更换 SDK、Worker、单线程和 threaded WASM，运行 `pnpm assets` 并清除旧缓存。
+
+## 0.3.1 模型授权
+
+默认使用本地授权。在“模型授权 → 发布公钥”选择 `.gspub`，核对 SHA-256 指纹并确认导入。可添加多个发布者，按指纹移除。也可以把可信的 `publisher.gspub` 部署到应用根目录（开发时放 `public/`）。在“模型授权”导出 `.gsreq`，将它交给发布者签发，再在同一浏览器、同一源导入对应 `.gslic`，打开 `.eply` 或 `.espz`。IndexedDB 仅持久化设备身份，刷新后重新导入许可。清除站点存储后需要重新签发。普通 PLY/SPZ 无需授权。受保护模型仅在内存解码，模板 CPU 预算为 1 GiB，超限会拒绝加载。
+
+### 可选的网站自动展示（默认关闭）
+
+此示例属于 ForWeb。访客仅打开网站即可查看。`src/viewer.ts` 调用 `engine.open({kind:'showcase', modelId})`。站点使用 `scripts/showcase.mjs` 处理同源请求，独立于浏览器构建。仅部署静态文件无法保管站点许可证。
+
+1. 创建一个仅站点服务账户可读写的私有目录，放在仓库、静态目录和 Vite 可访问范围之外。以下命令在模板根目录用 PowerShell 运行。把 `$env:GS_KEY_PASSWORD` 交给密钥管理器注入，至少 16 字符。避免在命令行参数、历史记录和日志中写入密码。
+
+```powershell
+$env:GS_PRIVATE_DIR = 'D:\Native3DGS-private\museum'
+node scripts/showcase.mjs init
+```
+
+2. 保留 `site.pem` 在站点，仅将 `site.gsreq` 发给发布者。发布者用 Native3DGS Model Protector 对该请求和指定的加密模型签发 `model.gslic`。将 `model.gslic`、`publisher.gspub` 和对应的 `model.espz` 或 `model.eply` 放进同一私有目录。每个示例实例绑定一个固定模型。
+3. 仅在本机测试公开展馆时，在第一个终端显式启用匿名访问。站点地址必须与浏览器地址完全一致，不带尾斜杠。
+
+```powershell
+$env:GS_SITE_ORIGIN = 'http://127.0.0.1:5173'
+$env:GS_MODEL_FILE = 'model.espz'
+$env:GS_PUBLIC_SHOWCASE = '1'
+$env:VITE_SHOWCASE_MODEL = 'museum'
+node scripts/showcase.mjs serve
+```
+
+4. 另开一个没有私密环境变量的终端，运行以下命令。Vite 将展示请求转发至本机 8791 端口。
+
+```powershell
+$env:VITE_SHOWCASE_MODEL = 'museum'
+pnpm dev
+```
+
+访问 `http://127.0.0.1:5173`。模型 ID 仅允许 1–64 个英文字母、数字、下划线或连字符。清除 `VITE_SHOWCASE_MODEL` 并重启或重新构建即可恢复默认。只有模型 ID 可用 `VITE_` 前缀。严禁在前端环境变量、静态目录、Service Worker 缓存或源码包放入私钥、许可证和密码。
+
+生产部署时在构建阶段设置公开模型 ID，用同源 HTTPS 站点处理 `POST /api/native3dgs/showcase/museum`。站点导入 `showcaseHandler` 并传入 `{directory, passphrase, origin, id, model, authorize}`。`authorize(req,id)` 默认拒绝，应依据真实用户会话和访问权限返回布尔值。Origin 不能证明用户身份。反向代理需保留 Origin 和请求体长度，禁用缓存、响应落盘缓冲和请求体日志，并配置超时、限流。匿名示例允许所有访客获得渲染数据。
+
+站点验证签名、设备绑定和模型分块后，按请求生成新密钥并逐块重新加密。浏览器只收到会话密文及封装给本次临时公钥的会话密钥。站点原始许可证、私钥、原始内容密钥留在站点。浏览器所有者仍可读取本机渲染数据，已获得的内容无法远程收回。
+
+选择模型目录时，模板只在所选模型的相对目录内查找 `馆.eply.gslic` 和 `馆.gslic`，不会信任随附的公钥。也可同时选中模型与许可。仅选择一个模型文件时浏览器无法读取其同目录文件，需手动导入。

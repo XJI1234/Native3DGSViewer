@@ -25,3 +25,4 @@ __pycache__/
 
 /docs/verification/evidence/pthreads-2026-10-06/**/*-native.json
 /docs/verification/evidence/pthreads-2026-10-06/**/*-spark.json
+!/apps/*-viewer/vendor/native3dgs-web-0.3.1.tgz

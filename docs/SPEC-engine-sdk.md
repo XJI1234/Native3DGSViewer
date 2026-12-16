@@ -49,3 +49,6 @@ IEngine 以线程安全、非阻塞命令向桌面宿主提供 open/cancel/close
 先用回归测试复现极端各向异性、surface attach/resize 顺序及错误恢复问题；运行现有全部模块测试。新增相机数学/回放、请求替换/取消/关闭、旧模型保留、零 viewport、设备释放确认、shutdown、事件上限和安装包消费测试。测试必须验证状态及输出，不能只验证方法能调用。
 
 性能使用独立 Release 基准，记录质量、shader 哈希、设备/驱动、数据/相机、GPU 阶段时间；优化前后须在相同配置比较。Spark SSIM、WinUI 可见合成、整机 PresentMon 与跨厂商硬件门槛仍按总技术计划，缺少外部数据时明确未验收。
+## 受保护模型
+
+Windows 沿用 open 和取消事务，许可证与解密由 model-io 管理。宿主与解码进程均处在可信边界。Web 的 blob Source 新增 protection，使用不可导出 RSA-OAEP 私钥和固定的发布公钥，受保护输入仅限内存解码，预算不足返回 ResourceLimit。禁止持久化解密内容。

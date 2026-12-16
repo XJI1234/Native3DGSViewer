@@ -9,7 +9,9 @@ import {
   memory,
 } from "./viewer";
 import "./style.css";
+const showcase = import.meta.env.VITE_SHOWCASE_MODEL?.trim() ?? "";
 const options = {
+  limits: { cpuBytes: 1024 * 2 ** 20 },
   decoder: { mode: "auto" as const, threads: 4 },
   sorting: { mode: "adaptive" as const },
   assets: {
@@ -21,6 +23,10 @@ const options = {
   },
 };
 const empty = {
+  folderModels: [] as string[],
+  publishers: [] as string[],
+  authorization: "",
+  authorizing: false,
   name: "",
   candidate: "",
   message: "",
@@ -48,6 +54,8 @@ export default function App() {
     }
     const viewer = new ViewerSession(engine);
     setSession(viewer);
+    if (!showcase) void viewer.refreshPublishers();
+    viewer.openShowcase(showcase);
     return () => {
       viewer.dispose();
     };
@@ -97,11 +105,11 @@ export default function App() {
           className="sr-only"
           aria-label="选择模型文件"
           type="file"
-          accept=".ply,.spz"
+          multiple
+          accept=".ply,.spz,.eply,.espz,.gslic,.gspub"
           tabIndex={-1}
           onChange={(event) => {
-            const model = event.target.files?.[0];
-            if (model) session?.openFile(model);
+            session?.openGroup(Array.from(event.target.files ?? []));
             event.target.value = "";
           }}
         />
@@ -178,8 +186,7 @@ export default function App() {
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
-            const model = event.dataTransfer.files[0];
-            if (model && ready) session?.openFile(model);
+            if (ready) session?.openGroup(Array.from(event.dataTransfer.files));
           }}
         >
           <div ref={host} className="host" />
@@ -189,7 +196,7 @@ export default function App() {
               <p>
                 {busy
                   ? "加载进度显示在信息面板。"
-                  : "选择本地 PLY 或 SPZ 文件，也可以将文件拖入视口。"}
+                  : "可打开或拖入 PLY、SPZ、EPLY 和 ESPZ 文件。"}
               </p>
               {!busy && (
                 <button disabled={!ready} onClick={pick}>
@@ -206,6 +213,86 @@ export default function App() {
           )}
         </div>
         <aside className="panel" id="inspector" hidden={!panel}>
+          {!showcase && (
+            <section className="authorization">
+              <h2>模型授权</h2>
+              <label>
+                选择模型目录
+                <input
+                  type="file"
+                  ref={(el) => {
+                    el?.setAttribute("webkitdirectory", "");
+                  }}
+                  disabled={!ready || ui.authorizing}
+                  onChange={(e) => {
+                    session?.setFolder(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {ui.folderModels.map((path) => (
+                <button
+                  key={path}
+                  onClick={() => session?.openFolderModel(path)}
+                >
+                  {path}
+                </button>
+              ))}
+              <details>
+                <summary>发布公钥（{ui.publishers.length}）</summary>
+                <label>
+                  导入公钥
+                  <input
+                    type="file"
+                    accept=".gspub"
+                    disabled={!ready || ui.authorizing}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void session?.managePublisher(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {ui.publishers.map((id) => (
+                  <div key={id}>
+                    <p>
+                      SHA-256 <code>{id}</code>
+                    </p>
+                    <button
+                      disabled={ui.authorizing}
+                      onClick={() => void session?.managePublisher(id)}
+                    >
+                      移除公钥
+                    </button>
+                  </div>
+                ))}
+                <p>这里只列出本浏览器导入的公钥。站点预置公钥由管理员管理。</p>
+              </details>
+              <p>
+                选择目录可自动匹配同名许可证。也可同时选择模型与许可，或手动导入。
+              </p>
+              <button
+                disabled={!ready || ui.authorizing}
+                onClick={() => void session?.authorize()}
+              >
+                导出设备请求
+              </button>
+              <label>
+                导入许可证
+                <input
+                  type="file"
+                  accept=".gslic"
+                  disabled={!ready || ui.authorizing}
+                  onChange={(event) => {
+                    const item = event.target.files?.[0];
+                    if (item) void session?.authorize(item);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              <p aria-live="polite">{ui.authorization}</p>
+            </section>
+          )}
           <section>
             <h2>场景信息</h2>
             <dl className="metrics">

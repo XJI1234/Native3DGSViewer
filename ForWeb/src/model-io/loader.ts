@@ -1,5 +1,5 @@
 import type { Limits, Progress, Scene, Source } from '../splat-types/index';
-import { diskBacking, removeJob } from './backing';
+import { diskBacking, protectedBacking, removeJob } from './backing';
 import type { DecoderOptions } from './decoder-options';
 export function decode(
     source: Source,
@@ -13,6 +13,7 @@ export function decode(
     decoder?: DecoderOptions,
 ): Promise<Scene> {
     return new Promise((resolve, reject) => {
+        const protectedModel = source.kind === 'showcase' || (source.kind === 'blob' && !!source.protection);
         const job = `gs-${crypto.randomUUID()}`;
         const worker = workerUrl
             ? new Worker(workerUrl, { type: 'module' })
@@ -24,6 +25,11 @@ export function decode(
             clearTimeout(timer);
             signal.removeEventListener('abort', abort);
             worker.terminate();
+            if (protectedModel) {
+                if (value) resolve({ ...value, backing: protectedBacking(value.pages) });
+                else reject(reason);
+                return;
+            }
             if (value?.backing) resolve(value);
             else if (value) void removeJob(job).then(() => resolve(value), reject);
             else

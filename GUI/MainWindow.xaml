@@ -7,6 +7,8 @@
             <TextBlock Text="3DGS Viewer" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#FF18212B" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Button x:Name="OpenButton" Content="打开模型" MinHeight="36" />
+                <Button x:Name="PublishersButton" Content="发布公钥" MinHeight="36" ToolTipService.ToolTip="导入和管理发布者公钥" />
+                <Button x:Name="AuthorizationButton" Content="授权" MinHeight="36" ToolTipService.ToolTip="申请授权或导入许可证" />
                 <Button x:Name="CloseButton" Content="关闭模型" MinHeight="36" IsEnabled="False" />
                 <Button x:Name="FitButton" Content="适配" MinHeight="36" IsEnabled="False" />
                 <Button x:Name="ResetButton" Content="重置" MinHeight="36" IsEnabled="False" />

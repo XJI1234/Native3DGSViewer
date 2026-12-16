@@ -115,12 +115,21 @@ class Native3dgsEngine(context: Context) : Closeable {
     }
 
     /** Opens a document selected through ACTION_OPEN_DOCUMENT. Returns the native request ID. */
-    suspend fun open(uri: Uri): Long {
+    suspend fun open(uri: Uri): Long = open(uri, null, emptyMap())
+
+    suspend fun open(uri: Uri, displayName: String?, siblings: Map<String,Uri>): Long {
         val operation = decodeGeneration.incrementAndGet()
         val submittedRequest = AtomicLong()
         try {
             return withContext(Dispatchers.IO) {
-                val input = appContext.contentResolver.openFileDescriptor(uri, "r")
+                val name = displayName ?: runCatching {
+                    appContext.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+                        if(it.moveToFirst()) it.getString(0) else null
+                    }
+                }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+                val input = if (name.substringAfterLast('.').lowercase() in setOf("eply","espz"))
+                    ModelAuthorization(appContext).decrypt(uri,name,siblings)
+                else appContext.contentResolver.openFileDescriptor(uri, "r")
                     ?: throw EngineException(3, "Document unavailable")
                 input.use {
                     synchronized(lock) {

@@ -346,3 +346,37 @@ progress {
 [hidden] {
   display: none !important;
 }
+
+.authorization {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.authorization h2 {
+  margin-bottom: 0;
+}
+.authorization input {
+  display: block;
+  max-width: 100%;
+  margin-top: 6px;
+}
+.authorization label {
+  font-weight: 600;
+}
+.authorization p:empty {
+  display: none;
+}
+
+.authorization summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.authorization code {
+  word-break: break-all;
+  user-select: all;
+}
+.authorization details > div {
+  border-top: 1px solid #ccd4dc;
+  padding: 8px 0;
+}

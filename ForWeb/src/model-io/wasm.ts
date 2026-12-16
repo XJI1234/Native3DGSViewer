@@ -103,13 +103,19 @@ export function disposeDecoder(module: Decoder): void {
 export function check(module: Decoder, value: number): void {
     if (!value) throw Error(module.UTF8ToString(module._gs_error()));
 }
-export function withBytes<T>(module: Decoder, bytes: Uint8Array, fn: (pointer: number) => T): T {
+export function withBytes<T>(
+    module: Decoder,
+    bytes: Uint8Array,
+    fn: (pointer: number) => T,
+    sensitive = false,
+): T {
     const ptr = module._malloc(bytes.length);
     if (!ptr) throw Error('OutOfMemory');
     try {
         module.HEAPU8.set(bytes, ptr);
         return fn(ptr);
     } finally {
+        if (sensitive) module.HEAPU8.fill(0, ptr, ptr + bytes.length);
         module._free(ptr);
     }
 }

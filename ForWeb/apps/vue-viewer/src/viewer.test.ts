@@ -41,6 +41,20 @@ function fixture() {
   return { viewer, engine, completions, cancels };
 }
 describe("Standalone viewer host transactions", () => {
+  it("keeps showcase disabled until configured and uses the public source contract", () => {
+    const { viewer, engine, cancels } = fixture();
+    viewer.openShowcase("");
+    viewer.openFile(new File([], "test.EPLY"));
+    expect(engine.open).not.toHaveBeenCalled();
+    expect(viewer.getSnapshot().message).toContain(".gslic");
+    viewer.openShowcase("museum");
+    expect(engine.open).toHaveBeenCalledWith({
+      kind: "showcase",
+      modelId: "museum",
+    });
+    viewer.dispose();
+    expect(cancels[0]).toHaveBeenCalledOnce();
+  });
   it("ignores stale results and keeps the active label until a candidate succeeds", async () => {
     const { viewer, completions } = fixture();
     viewer.openFile(new File([], "first.ply"));

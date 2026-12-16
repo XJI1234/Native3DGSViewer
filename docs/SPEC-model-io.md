@@ -173,3 +173,14 @@ public:
 
 - [总技术计划](technical-development-plan.md)、[Spark 2.0 格式说明](../../spark-2.0.0/docs/docs/loading-splats.md)、[Spark 原始 PLY 解码行为参照](../../spark-2.0.0/rust/spark-lib/src/ply.rs)。
 - [miniply README/API](https://github.com/vilya/miniply/tree/1a235c70390fadf789695c9ccbf285ae712416b3)、[Niantic SPZ v3.0.0 API 与格式说明](https://github.com/nianticlabs/spz/tree/v3.0.0)、[Windows Job Object](https://learn.microsoft.com/windows/win32/procthread/job-objects)。
+## 加密输入 v1
+
+遵循 `encrypted-model-distribution-design.md` 的 H、T、S、D、许可正文和域分隔。`GSREQ001` + 16 随机字节 + 294 字节 RSA-2048 SPKI（e=65537），信任文件 `publisher.gspub` 为模型、许可两份 91 字节 P-256 DER SPKI 顺序拼接。Windows 由部署者固定在 EXE 目录，Web 由宿主固定。禁止从待打开文件指定信任根。扩展名和魔数不一致的加密输入拒绝，逻辑长度受 maxInputBytes 限制。许可证错误为 AccessDenied，内容认证错误为 InvalidHeader。辅助进程协议 v2 使用继承的匿名 stdin 管道传递 32 字节 DEK 和 32 字节 D。受保护输入禁止明文文件后端与导出。Windows 新增 `export_device_request` 和 `import_license`，显式选择软件密钥或平台密钥，返回成功标志。
+
+## 多发布者公钥管理
+
+用户显式确认 SHA-256 指纹后，按完整 182 字节 `.gspub` 的摘要保存多份公钥。严格验证两份不同的 P-256 DER SPKI。支持列出、去重和按指纹移除。Windows 按当前用户，Web 按站点，Android 按应用隔离。Windows 与 Web 保留部署公钥作为只读信任来源。授权和模型签名必须来自同一公钥对，移除对后续打开生效，不删除许可证，不中断已加载场景。
+
+### 0.3.1 同目录许可
+
+按完整文件名追加 `.gslic`，再尝试去除最后一层扩展名后追加 `.gslic`。仅检查用户授权的同目录候选及已提供的许可。验证发布者、模型清单、设备和签名。无有效许可时提示手动导入。不得自动信任同目录公钥。Android 使用系统文档树选择和匿名内存文件传输，Web 仅使用用户选择的本地文件或目录。

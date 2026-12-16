@@ -2,6 +2,7 @@ param(
     [switch]$SkipBuild,
     [switch]$EnableCuda,
     [string]$MSBuildPath,
+    [string]$PublisherKey,
     [string]$IsccPath
 )
 
@@ -60,6 +61,10 @@ if (Test-Path -LiteralPath $resolvedStage) {
 }
 New-Item -ItemType Directory -Path $resolvedStage, $installer -Force | Out-Null
 
+if ($PublisherKey) {
+    if ((Get-Item -LiteralPath $PublisherKey).Length -ne 182) { throw 'Invalid publisher.gspub length' }
+    Copy-Item -LiteralPath $PublisherKey -Destination (Join-Path $resolvedStage 'publisher.gspub')
+}
 foreach ($name in @('Native3DGSViewer.GUI.exe', 'model-io-helper.exe')) {
     Copy-Item -LiteralPath (Join-Path $release $name) -Destination $resolvedStage
 }
@@ -113,4 +118,4 @@ if (-not (Test-Path -LiteralPath $IsccPath)) { throw "Inno Setup compiler not fo
 $defines = @("/DStageDir=$resolvedStage", "/DOutputDir=$installer")
 & $IsccPath @defines (Join-Path $PSScriptRoot 'viewer.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-Get-Item -LiteralPath (Join-Path $installer 'Native3DGSViewer-0.2.3-Windows-x64-Setup.exe')
+Get-Item -LiteralPath (Join-Path $installer 'Native3DGSViewer-0.3.1-Windows-x64-Setup.exe')

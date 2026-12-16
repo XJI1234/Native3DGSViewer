@@ -144,3 +144,14 @@ ctest --test-dir out/cmake -C Release --output-on-failure
 - [Spark 控制文档](../../spark-2.0.0/docs/docs/controls.md)和[现有 Viewer 视口](../../Viewer/src/components/SparkViewport.vue)仅作用户能力参照；Windows 键鼠映射按本文验收。
 - [WinUI 3 桌面应用](https://learn.microsoft.com/windows/apps/winui/winui3/)、[SwapChainPanel native 绑定](https://learn.microsoft.com/windows/win32/api/windows.ui.xaml.media.dxinterop/nf-windows-ui-xaml-media-dxinterop-iswapchainpanelnative-setswapchain)、[Windows App SDK 文件选择器](https://learn.microsoft.com/windows/apps/develop/files/).
 - 本机已完成 WinUI 窗口启动与正常关闭、安装包安装/卸载冒烟检查；跨 DPI、跨设备与画质/性能门槛仍按[验证记录](desktop-viewer-verification.md)继续验收。
+## 离线授权
+
+打开和拖入支持 .eply、.espz 与 .gslic。授权请求由用户发起，默认尝试平台密钥，软件密钥需要显式选择。导入成功后重新打开模型。加密场景不提供明文导出功能。
+
+## 多发布者公钥管理
+
+用户显式确认 SHA-256 指纹后，按完整 182 字节 `.gspub` 的摘要保存多份公钥。严格验证两份不同的 P-256 DER SPKI。支持列出、去重和按指纹移除。Windows 按当前用户，Web 按站点，Android 按应用隔离。Windows 与 Web 保留部署公钥作为只读信任来源。授权和模型签名必须来自同一公钥对，移除对后续打开生效，不删除许可证，不中断已加载场景。
+
+### 0.3.1 同目录许可
+
+按完整文件名追加 `.gslic`，再尝试去除最后一层扩展名后追加 `.gslic`。仅检查用户授权的同目录候选及已提供的许可。验证发布者、模型清单、设备和签名。无有效许可时提示手动导入。不得自动信任同目录公钥。Android 使用系统文档树选择和匿名内存文件传输，Web 仅使用用户选择的本地文件或目录。

@@ -22,3 +22,12 @@
 *.ilk
 *.log
 *.trx
+/tools/ModelProtector/bin/
+/tools/ModelProtector/obj/
+*.gsvault
+*.gslic
+*.gsreq
+*.gspub
+*.eply
+*.espz
+site.pem
