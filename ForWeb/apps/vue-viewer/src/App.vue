@@ -12,7 +12,9 @@ import {
 import "./style.css";
 const host = ref<HTMLElement | null>(null),
   file = ref<HTMLInputElement | null>(null);
+const showcase = import.meta.env.VITE_SHOWCASE_MODEL?.trim() ?? "";
 const options = {
+  limits: { cpuBytes: 1024 * 2 ** 20 },
   decoder: { mode: "auto" as const, threads: 4 },
   sorting: { mode: "adaptive" as const },
   assets: {
@@ -26,6 +28,8 @@ const options = {
 const { engine, snapshot, initializationError } = useNative3DGS(host, options);
 const session = shallowRef<ViewerSession | null>(null);
 const ui = shallowRef({
+  authorization: "",
+  authorizing: false,
   name: "",
   candidate: "",
   message: "",
@@ -44,6 +48,7 @@ const stop = watch(
     if (!instance) return;
     const viewer = new ViewerSession(instance);
     session.value = viewer;
+    viewer.openShowcase(showcase);
     ui.value = viewer.getSnapshot();
     const unsubscribe = viewer.subscribe(() => {
       ui.value = viewer.getSnapshot();
@@ -113,7 +118,7 @@ function drop(event: DragEvent) {
         class="sr-only"
         aria-label="选择模型文件"
         type="file"
-        accept=".ply,.spz"
+        accept=".ply,.spz,.eply,.espz,.gslic"
         tabindex="-1"
         @change="selectFile"
       />
@@ -181,7 +186,7 @@ function drop(event: DragEvent) {
             {{
               busy
                 ? "加载进度显示在信息面板。"
-                : "选择本地 PLY 或 SPZ 文件，也可以将文件拖入视口。"
+                : "可打开或拖入 PLY、SPZ、EPLY 和 ESPZ 文件。"
             }}
           </p>
           <button v-if="!busy" :disabled="!ready" @click="pick">
@@ -194,6 +199,26 @@ function drop(event: DragEvent) {
         </p>
       </div>
       <aside class="panel" id="inspector" :hidden="!panel">
+        <section v-if="!showcase" class="authorization">
+          <h2>模型授权</h2>
+          <p>
+            首次打开加密模型，请将设备请求交给发布者，再导入本浏览器的许可证。
+          </p>
+          <button
+            :disabled="!ready || ui.authorizing"
+            @click="session?.authorize()"
+          >
+            导出设备请求
+          </button>
+          <label
+            >导入许可证<input
+              type="file"
+              accept=".gslic"
+              :disabled="!ready || ui.authorizing"
+              @change="selectFile"
+          /></label>
+          <p aria-live="polite">{{ ui.authorization }}</p>
+        </section>
         <section>
           <h2>场景信息</h2>
           <dl class="metrics">

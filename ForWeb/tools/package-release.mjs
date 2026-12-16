@@ -3,10 +3,11 @@ import {createHash} from 'node:crypto';
 import {cp, mkdir, mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
-// Release assets attached to an older native tag identify their actual Web source commit.
+// Release assets identify the Web source commit.
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const packageInfo = JSON.parse(await readFile('package.json', 'utf8'));
-const tag = process.env.GS_RELEASE_TAG ?? 'v0.2.2';
+const tag = process.env.GS_RELEASE_TAG ?? `v${packageInfo.version}`;
+if (tag !== `v${packageInfo.version}`) throw Error('Release tag and SDK version differ');
 if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('Invalid native release tag');
 const git = (...args) => execFileSync('git', args, {encoding: 'utf8'}).trim();
 if (git('-C', '..', 'status', '--porcelain', '--', 'ForWeb')) throw Error('Commit ForWeb before packaging');
@@ -25,9 +26,8 @@ for (const input of [...build.files,...build.outputs]) {
     if (current !== input.sha256) throw Error(`Stale build input: ${input.path}`);
 }
 const commit = git('rev-parse', 'HEAD');
-if (!/^\d+\.\d+\.\d+-preview\.\d+$/.test(packageInfo.version)) throw Error('Invalid Web preview version');
-const previewNumber = packageInfo.version.split('-preview.')[1];
-const archive = `Native3DGS-SDK-${tag.slice(1)}-Web-WebGPU-preview.${previewNumber}.zip`;
+if (!/^\d+\.\d+\.\d+$/.test(packageInfo.version)) throw Error('Invalid Web version');
+const archive = `Native3DGS-SDK-${tag.slice(1)}-Web-WebGPU.zip`;
 const output = resolve('.local/release');
 await mkdir(output,{recursive:true});
 const contents = await mkdtemp(output + '/web-');
@@ -40,7 +40,7 @@ if (pack.status !== 0) throw Error('pnpm pack failed');
 await cp('dist/assets', contents + '/assets', {recursive: true});
 await cp('docs', contents + '/docs', {recursive: true, filter: path => !path.includes('verification/evidence') && !path.includes('verification\\evidence')});
 for (const name of ['CHANGELOG.md', 'THIRD-PARTY-NOTICES.md']) await cp(name, contents + '/' + name);
-await writeFile(contents + '/README.md', `# Native3DGS Web SDK preview\n\nPackage: ${packageInfo.name}@${packageInfo.version}\nSource: https://github.com/XJI1234/Native3DGSViewer/commit/${commit}\nAttached native release: ${tag}\n\nThis Web preview is built from the source commit above, not from the older native release tag. The Web PR has not been merged by this packaging operation.\n\nInstall sdk/${tarball} with pnpm add <local-path>. Copy assets/ into your application's public/gs-assets/ and configure both assets.baseUrl and assets.workerUrl. See docs/SDK-guide.md, docs/React-integration.md and docs/Vue-integration.md. Models and SparkJS are not distributed.\n\nRequires HTTPS or localhost, WebGPU, sufficient device limits and OPFS storage. Full precision scenes preserve all points and SH; resource limits return explicit errors. Only Windows/Edge/RTX3080 has been measured for this preview.\n\nThird-party decoder licenses are in assets/licenses/. No additional license for repository-owned code is granted by this archive; repository owner terms apply.\n`);
+await writeFile(contents + '/README.md', `# Native3DGS Web SDK\n\nPackage: ${packageInfo.name}@${packageInfo.version}\nSource: https://github.com/XJI1234/Native3DGSViewer/commit/${commit}\nAttached native release: ${tag}\n\nThe archive records the source commit and SDK version.\n\nInstall sdk/${tarball} with pnpm add <local-path>. Copy assets/ into your application's public/gs-assets/ and configure both assets.baseUrl and assets.workerUrl. See docs/SDK-guide.md, docs/React-integration.md and docs/Vue-integration.md. Models and SparkJS are not distributed.\n\nRequires HTTPS or localhost, WebGPU, sufficient device limits and OPFS storage. Full precision scenes preserve all points and SH; resource limits return explicit errors. See verification notes for measured hardware.\n\nThird-party decoder licenses are in assets/licenses/. No additional license for repository-owned code is granted by this archive; repository owner terms apply.\n`);
 async function walk(directory, prefix = '') {
     const files = [];
     for (const entry of await readdir(directory, {withFileTypes: true})) {
@@ -50,7 +50,7 @@ async function walk(directory, prefix = '') {
     }
     return files.sort((a, b) => a.name.localeCompare(b.name));
 }
-const manifest = {schema: 1, package: packageInfo.name, version: packageInfo.version, preview: true,
+const manifest = {schema: 1, package: packageInfo.name, version: packageInfo.version,
     attachedRelease: tag, sourceCommit: commit, sourceTree: git('rev-parse', 'HEAD:ForWeb'),
     sourceUrl: `https://github.com/XJI1234/Native3DGSViewer/commit/${commit}`,
     toolchain: {node: process.versions.node, emscripten: '6.0.11'},

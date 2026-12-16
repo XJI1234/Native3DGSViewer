@@ -1,4 +1,4 @@
-param([string]$Version = '0.2.2')
+param([string]$Version = '0.3.0')
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $android = Join-Path $repo 'ForAndroid'

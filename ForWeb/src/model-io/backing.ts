@@ -76,3 +76,25 @@ export function diskBacking(job: string, file: File): SceneBacking {
         },
     };
 }
+
+// Share the existing recovery lifetime without persisting protected GPU upload pages.
+export function protectedBacking(pages: readonly ArrayBuffer[]): SceneBacking {
+    let references = 1;
+    const totalBytes = pages.reduce((total, page) => total + page.byteLength, 0);
+    return {
+        totalBytes,
+        residentBytes: totalBytes,
+        async read() {
+            throw Error('InvalidInput: protected pages must be uploaded directly');
+        },
+        retain() {
+            if (!references) throw Error('Stopped: released protected pages');
+            references++;
+        },
+        async release() {
+            if (references && --references === 0) {
+                for (const page of pages) new Uint8Array(page).fill(0);
+            }
+        },
+    };
+}

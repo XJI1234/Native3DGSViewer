@@ -1,4 +1,6 @@
+import { exportRequest, importLicense } from "./authorization";
 import type {
+  ModelProtection,
   EngineError,
   LoadOperation,
   Result,
@@ -15,6 +17,8 @@ export interface ViewerState {
   capturing: boolean;
   closing: boolean;
   position: string;
+  authorization: string;
+  authorizing: boolean;
 }
 /** Host concerns only. SDK owns loading, rendering, cancellation and recovery. */
 export class ViewerSession {
@@ -27,8 +31,11 @@ export class ViewerSession {
     capturing: false,
     closing: false,
     position: "未提供",
+    authorization: "",
+    authorizing: false,
   };
   private listeners = new Set<() => void>();
+  private protection?: ModelProtection;
   private operation: LoadOperation | undefined;
   private alive = true;
   private epoch = 0;
@@ -78,9 +85,61 @@ export class ViewerSession {
     this.publish({ candidate: "", ...(result.ok ? { name } : {}) });
     this.result(result);
   }
+  async authorize(file?: File): Promise<void> {
+    if (!this.alive || this.state.authorizing) return;
+    this.publish({ authorizing: true, message: "" });
+    try {
+      if (file) {
+        const protection = await importLicense(file);
+        if (!this.alive) return;
+        this.protection = protection;
+        this.publish({
+          authorization: `已验证 ${file.name}，请打开对应模型。`,
+        });
+      } else {
+        const fingerprint = await exportRequest(() => this.alive);
+        if (!fingerprint) return;
+        this.publish({
+          authorization: `已导出设备请求。SHA-256 ${fingerprint}`,
+        });
+      }
+    } catch (error) {
+      this.publish({
+        message: error instanceof Error ? error.message : "授权失败",
+      });
+    } finally {
+      this.publish({ authorizing: false });
+    }
+  }
+  openShowcase(id: string): void {
+    if (!id) return;
+    void this.open({ kind: "showcase", modelId: id }, id);
+  }
   openFile(file: File): void {
+    if (/\.gslic$/i.test(file.name)) {
+      void this.authorize(file);
+      return;
+    }
+    if (/\.e(ply|spz)$/i.test(file.name)) {
+      if (!this.protection) {
+        this.publish({
+          message: "请在模型授权中导入本浏览器的 .gslic 许可证。",
+        });
+        return;
+      }
+      void this.open(
+        {
+          kind: "blob",
+          blob: file,
+          name: file.name,
+          protection: this.protection,
+        },
+        file.name,
+      );
+      return;
+    }
     if (!/\.(ply|spz)$/i.test(file.name)) {
-      this.publish({ message: "请选择 PLY 或 SPZ 模型文件。" });
+      this.publish({ message: "请选择 PLY、SPZ、EPLY 或 ESPZ 模型文件。" });
       return;
     }
     void this.open({ kind: "blob", blob: file, name: file.name }, file.name);
@@ -90,6 +149,8 @@ export class ViewerSession {
       const url = new URL(text);
       if (!["https:", "http:"].includes(url.protocol))
         throw Error("请使用 HTTP(S) 模型地址。");
+      if (/\.e(ply|spz)$/i.test(url.pathname))
+        throw Error("加密文件请从本地打开，在线展示请使用站点展示接口。");
       void this.open(
         { kind: "url", url: url.href },
         decodeURIComponent(url.pathname.split("/").pop() || "远程模型"),
@@ -186,6 +247,7 @@ export class ViewerSession {
     clearInterval(this.cameraTimer);
     ++this.epoch;
     this.operation?.cancel();
+    delete this.protection;
     this.listeners.clear();
   }
 }

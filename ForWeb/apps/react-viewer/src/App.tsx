@@ -9,7 +9,9 @@ import {
   memory,
 } from "./viewer";
 import "./style.css";
+const showcase = import.meta.env.VITE_SHOWCASE_MODEL?.trim() ?? "";
 const options = {
+  limits: { cpuBytes: 1024 * 2 ** 20 },
   decoder: { mode: "auto" as const, threads: 4 },
   sorting: { mode: "adaptive" as const },
   assets: {
@@ -21,6 +23,8 @@ const options = {
   },
 };
 const empty = {
+  authorization: "",
+  authorizing: false,
   name: "",
   candidate: "",
   message: "",
@@ -48,6 +52,7 @@ export default function App() {
     }
     const viewer = new ViewerSession(engine);
     setSession(viewer);
+    viewer.openShowcase(showcase);
     return () => {
       viewer.dispose();
     };
@@ -97,7 +102,7 @@ export default function App() {
           className="sr-only"
           aria-label="选择模型文件"
           type="file"
-          accept=".ply,.spz"
+          accept=".ply,.spz,.eply,.espz,.gslic"
           tabIndex={-1}
           onChange={(event) => {
             const model = event.target.files?.[0];
@@ -189,7 +194,7 @@ export default function App() {
               <p>
                 {busy
                   ? "加载进度显示在信息面板。"
-                  : "选择本地 PLY 或 SPZ 文件，也可以将文件拖入视口。"}
+                  : "可打开或拖入 PLY、SPZ、EPLY 和 ESPZ 文件。"}
               </p>
               {!busy && (
                 <button disabled={!ready} onClick={pick}>
@@ -206,6 +211,34 @@ export default function App() {
           )}
         </div>
         <aside className="panel" id="inspector" hidden={!panel}>
+          {!showcase && (
+            <section className="authorization">
+              <h2>模型授权</h2>
+              <p>
+                首次打开加密模型，请将设备请求交给发布者，再导入本浏览器的许可证。
+              </p>
+              <button
+                disabled={!ready || ui.authorizing}
+                onClick={() => void session?.authorize()}
+              >
+                导出设备请求
+              </button>
+              <label>
+                导入许可证
+                <input
+                  type="file"
+                  accept=".gslic"
+                  disabled={!ready || ui.authorizing}
+                  onChange={(event) => {
+                    const item = event.target.files?.[0];
+                    if (item) void session?.authorize(item);
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              <p aria-live="polite">{ui.authorization}</p>
+            </section>
+          )}
           <section>
             <h2>场景信息</h2>
             <dl className="metrics">

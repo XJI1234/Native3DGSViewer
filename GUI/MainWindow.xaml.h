@@ -32,6 +32,8 @@ struct MainWindow : MainWindowT<MainWindow>
                         double z = 0, double seconds = 0, bool fast = false);
     void set_flip_y(bool enabled);
     void open_path(std::filesystem::path path);
+    winrt::fire_and_forget enroll_device();
+    winrt::fire_and_forget install_license(std::filesystem::path path);
     void try_open_initial();
     winrt::fire_and_forget pick_file();
     winrt::fire_and_forget pick_metric();

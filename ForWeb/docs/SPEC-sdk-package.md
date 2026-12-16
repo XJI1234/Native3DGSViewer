@@ -27,7 +27,7 @@ Always: validate inputs and resource arithmetic, preserve ownership/identity, te
 
 The current Web preview attached to native v0.2.2 is named
 `Native3DGS-SDK-0.2.2-Web-WebGPU-preview.4.zip`, with package version
-`0.2.2-preview.4` and internal tarball `native3dgs-web-0.2.2-preview.4.tgz`.
+`0.3.0` and internal tarball `native3dgs-web-0.3.0.tgz`.
 The matching standalone source templates are
 `Native3DGS-Template-0.2.2-Web-React-preview.4.zip` and
 `Native3DGS-Template-0.2.2-Web-Vue-preview.4.zip`.
@@ -47,3 +47,9 @@ Installed SDK and independent template consumers must test real WASM, both
 frameworks, resource cleanup and the default behavior before publication.
 
 preview.4 adds bounded SPZ v4 decode with budget-scaled batches and optional allocation diagnostics. Recursive asset replacement and full-quality/low-budget browser cases are required; see SDK-migration-preview4.md.
+## 0.3.0 protected Blob sources
+
+The root entry exports createModelDevice(), getOrCreateModelDevice() and verifyModelLicense(protection). The first creates an ephemeral pair. The second returns Promise<Result<ModelDevice>> and stores a non-extractable private key, request and fingerprint in origin-scoped IndexedDB on explicit enrollment. verifyModelLicense returns Promise<Result<void>> for the publisher and device check. open({ kind: 'blob', blob, protection }) rechecks the license, version and authenticated bytes in the worker. Only the engine owns decoding and upload. Credentials must stay out of snapshots, logs, URLs and framework reactive state. Templates deploy publisher.gspub separately from the SDK assets and use the installed package entry points.
+## 0.3.0 展示平台接入
+
+`engine.open({kind:'showcase', modelId})` 仅访问当前源的 `/api/native3dgs/showcase/{modelId}`，使用现有 LoadOperation、取消与 Result。模板通过 VITE_SHOWCASE_MODEL 显式启用。请求体为新生成的 RSA-2048 SPKI。接口核对站点访问策略、服务器许可证与原始模型，在内存中按块重新加密。响应前 24 字节为 GSVIEW01、原长 LE64、随机前缀 8。其后为 RSA-OAEP-SHA256 封装的会话 AES-256 密钥 256 字节和分块 GCM 密文。每块至多 4 MiB，附 16 字节标签。nonce 为前缀与 LE32 序号，AAD 为头部、LE32 序号、LE32 原块长度。每个响应独立密钥，旧响应不能由新的 SDK 请求私钥解封。浏览器不接收原始许可证或原始 DEK。客户端控制者仍能保留会话内容。

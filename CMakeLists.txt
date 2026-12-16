@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(Native3DGSViewer VERSION 0.2.3 LANGUAGES C CXX)
+project(Native3DGSViewer VERSION 0.3.0 LANGUAGES C CXX)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Native3DGSViewer requires Windows x64")
@@ -37,21 +37,33 @@ target_include_directories(spz PUBLIC third_party/spz/src/cc)
 target_link_libraries(spz PUBLIC zlibstatic libzstd_static)
 
 add_library(model-io STATIC
+  src/model-protection/reader.cpp
   src/model-io/client/model_loader.cpp
   src/model-io/common/probe.cpp
   src/model-io/normalize/normalize.cpp)
 target_include_directories(model-io PUBLIC $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include> PRIVATE
   src/model-io/common third_party/spz/src/cc)
-target_link_libraries(model-io PRIVATE zlibstatic)
+target_link_libraries(model-io PRIVATE zlibstatic bcrypt ncrypt shell32 ole32 uuid)
 
 add_executable(model-io-helper
+  src/model-protection/reader.cpp
   src/model-io/helper/main.cpp
   src/model-io/codecs/decode.cpp
   src/model-io/common/probe.cpp
   src/model-io/normalize/normalize.cpp)
 target_include_directories(model-io-helper PRIVATE include src/model-io/common
   third_party/spz/src/cc)
-target_link_libraries(model-io-helper PRIVATE spz zlibstatic)
+target_link_libraries(model-io-helper PRIVATE spz zlibstatic bcrypt ncrypt shell32 ole32 uuid)
+set(helper_header "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/helper-digest.h")
+add_custom_command(OUTPUT "${helper_header}"
+  COMMAND ${CMAKE_COMMAND} "-DHELPER=$<TARGET_FILE:model-io-helper>" "-DHEADER=${helper_header}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/helper-digest.cmake"
+  DEPENDS model-io-helper cmake/helper-digest.cmake VERBATIM)
+target_sources(model-io PRIVATE "${helper_header}")
+target_include_directories(model-io PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+add_executable(gs-device tools/device.cpp)
+target_link_libraries(gs-device PRIVATE model-io)
+add_dependencies(gs-device model-io-helper)
 
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 add_subdirectory(third_party/googletest EXCLUDE_FROM_ALL)

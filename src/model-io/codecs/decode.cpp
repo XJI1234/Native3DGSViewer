@@ -1,4 +1,7 @@
 #include "decode.h"
+#ifdef _WIN32
+#include "../../model-protection/reader.h"
+#endif
 
 #include "../normalize/normalize.h"
 
@@ -28,16 +31,22 @@ LoadError failed(LoadErrorCode code, std::string reason)
 
 std::optional<LoadError> decode_ply(FILE *stream, const ProbeResult &probe, Coordinates coordinates,
                                     SceneHeader *output, const std::function<bool()> &cancelled,
-                                    const std::function<void(uint64_t)> &progress)
+                                    const std::function<void(uint64_t)> &progress,
+                                    const std::function<void(uint64_t, std::span<uint8_t>)> &reader)
 {
     std::unique_ptr<FILE, decltype(&fclose)> file(stream, fclose);
+    if (!reader)
+    {
 #ifdef _WIN32
-    const int seek_result = _fseeki64(stream, static_cast<__int64>(probe.ply.vertexOffset), SEEK_SET);
+        const int seek_result =
+            _fseeki64(stream, static_cast<__int64>(probe.ply.vertexOffset), SEEK_SET);
 #else
-    const int seek_result = fseeko(stream, static_cast<off_t>(probe.ply.vertexOffset), SEEK_SET);
+        const int seek_result =
+            fseeko(stream, static_cast<off_t>(probe.ply.vertexOffset), SEEK_SET);
 #endif
-    if (seek_result)
-        return failed(LoadErrorCode::IoFailure, "PLY vertex seek");
+        if (seek_result)
+            return failed(LoadErrorCode::IoFailure, "PLY vertex seek");
+    }
     const uint32_t rest = 3 * ((probe.probe.degree + 1) * (probe.probe.degree + 1) - 1);
     std::array<const char *, 14> base{"x",       "y",      "z",      "scale_0", "scale_1",
                                       "scale_2", "rot_1",  "rot_2",  "rot_3",   "rot_0",
@@ -81,21 +90,35 @@ std::optional<LoadError> decode_ply(FILE *stream, const ProbeResult &probe, Coor
         return failed(LoadErrorCode::ResourceLimit, "PLY vertex stride");
     const size_t chunkRows = (std::max)(size_t{1}, chunkBytes / probe.ply.stride);
     std::vector<uint8_t> bytes(chunkRows * probe.ply.stride);
+#ifdef _WIN32
+    struct ScratchGuard
+    {
+        std::vector<uint8_t> &bytes;
+        bool secure;
+        ~ScratchGuard()
+        {
+            if (secure)
+                SecureZeroMemory(bytes.data(), bytes.size());
+        }
+    } wipe{bytes, bool(reader)};
+#endif
     SceneWriter writer(output, coordinates == Coordinates::Rdf);
     std::vector<float> sh(rest);
     for (uint64_t start = 0; start < probe.probe.count; start += chunkRows)
     {
         if (cancelled && cancelled())
             return failed(LoadErrorCode::Cancelled, "PLY decode cancelled");
-        const size_t count = static_cast<size_t>((std::min)(uint64_t(chunkRows),
-                                                              probe.probe.count - start));
+        const size_t count =
+            static_cast<size_t>((std::min)(uint64_t(chunkRows), probe.probe.count - start));
         const size_t size = count * probe.ply.stride;
-        const size_t read = fread(bytes.data(), 1, size, stream);
+        if (reader)
+            reader(probe.ply.vertexOffset + start * probe.ply.stride, {bytes.data(), size});
+        const size_t read = reader ? size : fread(bytes.data(), 1, size, stream);
         if (read != size)
         {
-            auto reason = failed(ferror(stream) ? LoadErrorCode::IoFailure
-                                                : LoadErrorCode::TruncatedData,
-                                 "PLY vertex read");
+            auto reason =
+                failed(ferror(stream) ? LoadErrorCode::IoFailure : LoadErrorCode::TruncatedData,
+                       "PLY vertex read");
             reason.byteOffset = probe.ply.vertexOffset + start * probe.ply.stride + read;
             return reason;
         }
@@ -112,8 +135,8 @@ std::optional<LoadError> decode_ply(FILE *stream, const ProbeResult &probe, Coor
                                 row + offsets[14 + channel * (rest / 3) + coefficient],
                                 sizeof(float));
             }
-            RawSplat raw{values.data(), values.data() + 3, values.data() + 6,
-                         values[10], values.data() + 11, sh.data()};
+            RawSplat raw{values.data(), values.data() + 3,  values.data() + 6,
+                         values[10],    values.data() + 11, sh.data()};
             SplatWriteError problem{};
             if (!writer.write(start + item, raw, &problem))
             {
@@ -121,28 +144,35 @@ std::optional<LoadError> decode_ply(FILE *stream, const ProbeResult &probe, Coor
                 std::string attribute;
                 switch (problem.attribute)
                 {
-                case SplatAttribute::Position: property = problem.component; break;
-                case SplatAttribute::Scale: property = 3 + problem.component; break;
+                case SplatAttribute::Position:
+                    property = problem.component;
+                    break;
+                case SplatAttribute::Scale:
+                    property = 3 + problem.component;
+                    break;
                 case SplatAttribute::Rotation:
                     property = 6 + (problem.component == UINT32_MAX ? 0 : problem.component);
                     if (problem.component == UINT32_MAX)
                         attribute = "rotation";
                     break;
-                case SplatAttribute::Opacity: property = 10; break;
-                case SplatAttribute::Dc: property = 11 + problem.component; break;
+                case SplatAttribute::Opacity:
+                    property = 10;
+                    break;
+                case SplatAttribute::Dc:
+                    property = 11 + problem.component;
+                    break;
                 case SplatAttribute::Sh:
-                    property = 14 + (problem.component % 3) * (rest / 3) +
-                               problem.component / 3;
+                    property = 14 + (problem.component % 3) * (rest / 3) + problem.component / 3;
                     break;
                 }
                 if (attribute.empty())
-                    attribute = property < base.size() ? base[property]
-                                                       : restNames[property - base.size()];
+                    attribute =
+                        property < base.size() ? base[property] : restNames[property - base.size()];
                 auto reason = failed(LoadErrorCode::InvalidAttribute,
                                      "Invalid PLY splat at index " + std::to_string(start + item) +
                                          " (" + attribute + ")");
-                reason.byteOffset = probe.ply.vertexOffset +
-                                    (start + item) * probe.ply.stride + offsets[property];
+                reason.byteOffset =
+                    probe.ply.vertexOffset + (start + item) * probe.ply.stride + offsets[property];
                 return reason;
             }
         }
@@ -155,13 +185,32 @@ std::optional<LoadError> decode_ply(FILE *stream, const ProbeResult &probe, Coor
 }
 
 std::optional<LoadError> decode_spz(std::span<const uint8_t> input, const ProbeResult &probe,
-                                    SceneHeader *output, const std::function<bool()> &cancelled)
+                                    SceneHeader *output, const std::function<bool()> &cancelled,
+                                    [[maybe_unused]] bool sensitive)
 {
     if (cancelled && cancelled())
         return failed(LoadErrorCode::Cancelled, "SPZ decode cancelled");
     spz::UnpackOptions options;
     options.to = spz::CoordinateSystem::RUB;
     auto cloud = spz::loadSpz(input.data(), input.size(), options);
+#ifdef _WIN32
+    struct CloudGuard
+    {
+        decltype(cloud) &data;
+        bool wipe;
+        ~CloudGuard()
+        {
+            if (!wipe)
+                return;
+            for (auto *values : {&data.positions, &data.scales, &data.rotations, &data.alphas,
+                                 &data.colors, &data.sh})
+            {
+                if (!values->empty())
+                    SecureZeroMemory(values->data(), values->size() * sizeof(float));
+            }
+        }
+    } cloudGuard{cloud, sensitive};
+#endif
     const uint64_t n = probe.probe.count;
     const uint64_t rest = 3ull * ((probe.probe.degree + 1) * (probe.probe.degree + 1) - 1);
     if (cloud.numPoints != n || cloud.shDegree != probe.probe.degree || cloud.antialiased ||
@@ -174,12 +223,9 @@ std::optional<LoadError> decode_spz(std::span<const uint8_t> input, const ProbeR
     {
         if ((i & 1023) == 0 && cancelled && cancelled())
             return failed(LoadErrorCode::Cancelled, "SPZ decode cancelled");
-        RawSplat raw{cloud.positions.data() + 3 * i,
-                     cloud.scales.data() + 3 * i,
-                     cloud.rotations.data() + 4 * i,
-                     cloud.alphas[i],
-                     cloud.colors.data() + 3 * i,
-                     rest ? cloud.sh.data() + rest * i : nullptr};
+        RawSplat raw{cloud.positions.data() + 3 * i, cloud.scales.data() + 3 * i,
+                     cloud.rotations.data() + 4 * i, cloud.alphas[i],
+                     cloud.colors.data() + 3 * i,    rest ? cloud.sh.data() + rest * i : nullptr};
         if (!writer.write(i, raw))
         {
             auto reason = failed(LoadErrorCode::InvalidAttribute,

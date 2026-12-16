@@ -4,8 +4,8 @@
 #ifndef OutputDir
   #error OutputDir is required
 #endif
-#define ViewerVersion "0.2.3"
-#define SetupFilename "Native3DGSViewer-0.2.3-Windows-x64-Setup"
+#define ViewerVersion "0.3.0"
+#define SetupFilename "Native3DGSViewer-0.3.0-Windows-x64-Setup"
 
 [Setup]
 AppId={{D7C155A0-3A8A-4D9A-98C2-5869E3CBF043}
@@ -23,6 +23,14 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+
+ChangesAssociations=yes
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\Native3DGS.Protected\shell\open\command"; ValueType: string; ValueData: """{app}\Native3DGSViewer.GUI.exe"" ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\.eply\OpenWithProgids"; ValueType: string; ValueName: "Native3DGS.Protected"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.espz\OpenWithProgids"; ValueType: string; ValueName: "Native3DGS.Protected"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.gslic\OpenWithProgids"; ValueType: string; ValueName: "Native3DGS.Protected"; ValueData: ""; Flags: uninsdeletevalue
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

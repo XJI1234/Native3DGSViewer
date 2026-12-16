@@ -5,6 +5,7 @@
 #include "../common/win_handle.h"
 #include "../normalize/normalize.h"
 
+#include "../../model-protection/reader.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -20,6 +21,7 @@ namespace
 {
 
 using namespace detail;
+#include "helper-digest.h"
 
 LoadError file_error(DWORD code)
 {
@@ -82,17 +84,15 @@ struct AttributeList
 };
 
 LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
-                      const SceneHeader &layout,
-                      Coordinates coordinates, std::stop_token stop,
-                      const LoaderTestOptions &testOptions)
+                      const SceneHeader &layout, Coordinates coordinates, std::stop_token stop,
+                      const LoaderTestOptions &testOptions, protected_io::Secret *secret)
 {
     MEMORYSTATUSEX memory{sizeof(memory)};
     if (!GlobalMemoryStatusEx(&memory))
         return error(LoadErrorCode::IoFailure, LoadStage::Inspecting);
-    const uint64_t physicalBudget = memory.ullAvailPhys / 5 * 4 +
-                                    (memory.ullAvailPhys % 5) * 4 / 5;
-    const uint64_t commitBudget = memory.ullAvailPageFile / 5 * 4 +
-                                  (memory.ullAvailPageFile % 5) * 4 / 5;
+    const uint64_t physicalBudget = memory.ullAvailPhys / 5 * 4 + (memory.ullAvailPhys % 5) * 4 / 5;
+    const uint64_t commitBudget =
+        memory.ullAvailPageFile / 5 * 4 + (memory.ullAvailPageFile % 5) * 4 / 5;
     const uint64_t availableJobLimit = std::min<uint64_t>(physicalBudget, commitBudget);
     uint64_t temporary = 4ull << 20;
     if (probe.format == SourceFormat::Spz)
@@ -105,9 +105,8 @@ LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
     }
     uint64_t estimatedPeak = 0;
     if (!checked_add(layout.totalBytes, temporary, estimatedPeak) ||
-        !checked_add(estimatedPeak, 64ull << 20, estimatedPeak))
-        return error(LoadErrorCode::ResourceLimit, LoadStage::Inspecting,
-                     "CPU peak byte overflow");
+        !checked_add(estimatedPeak, (secret ? 76ull : 64ull) << 20, estimatedPeak))
+        return error(LoadErrorCode::ResourceLimit, LoadStage::Inspecting, "CPU peak byte overflow");
     if (availableJobLimit < (64ull << 20) || estimatedPeak > physicalBudget ||
         estimatedPeak > commitBudget)
         return error(LoadErrorCode::ResourceLimit, LoadStage::Inspecting,
@@ -142,6 +141,16 @@ LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
     logWrite.reset(b);
     SetHandleInformation(statusRead.get(), HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(logRead.get(), HANDLE_FLAG_INHERIT, 0);
+    UniqueHandle secretWrite;
+    if (secret)
+    {
+        if (!testOptions.helperPath.empty() || !CreatePipe(&a, &b, &inherit, 128))
+            return error(LoadErrorCode::AccessDenied, LoadStage::Inspecting);
+        nullInput.reset(a);
+        secretWrite.reset(b);
+        if (!SetHandleInformation(b, HANDLE_FLAG_INHERIT, 0))
+            return error(LoadErrorCode::AccessDenied, LoadStage::Inspecting);
+    }
     HANDLE handles[]{file, mapping.get(), statusWrite.get(), logWrite.get(), nullInput.get()};
     SIZE_T bytes = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
@@ -163,8 +172,13 @@ LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
         testOptions.helperPath.empty() ? helper_path() : testOptions.helperPath.wstring();
     if (path.empty())
         return error(LoadErrorCode::DecoderFailure, LoadStage::Inspecting, "Helper path");
+    UniqueHandle pinned;
+    if (secret)
+        pinned = protected_io::pin_helper(path, helper_digest);
     auto args = command_line(path, file, mapping.get(), statusWrite.get(), layout.totalBytes,
                              coordinates, inputBytes);
+    if (secret)
+        args += L" protected-v1";
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(path.c_str(), args.data(), nullptr, nullptr, TRUE,
                         CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
@@ -191,6 +205,17 @@ LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
         TerminateProcess(child.get(), 1);
         WaitForSingleObject(child.get(), 3000);
         return error(LoadErrorCode::DecoderFailure, LoadStage::Inspecting, "Job setup");
+    }
+    if (secret)
+    {
+        nullInput.reset();
+        DWORD written{};
+        bool sent = WriteFile(secretWrite.get(), secret->data.data(), 64, &written, nullptr) &&
+                    written == 64;
+        secret->clear();
+        secretWrite.reset();
+        if (!sent)
+            return error(LoadErrorCode::IoFailure, LoadStage::Decoding);
     }
     statusWrite.reset();
     logWrite.reset();
@@ -274,9 +299,18 @@ LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
         return error(LoadErrorCode::DecoderCrashed, LoadStage::Decoding);
     if (stop.stop_requested())
         return error(LoadErrorCode::Cancelled, LoadStage::Validating);
-    void *view = MapViewOfFile(mapping.get(), FILE_MAP_READ, 0, 0, 0);
+    void *view = MapViewOfFile(mapping.get(), secret ? FILE_MAP_WRITE : FILE_MAP_READ, 0, 0, 0);
     if (!view)
         return error(LoadErrorCode::OutOfMemory, LoadStage::Validating);
+    if (secret)
+    {
+        DWORD old{};
+        if (!VirtualProtect(view, layout.totalBytes, PAGE_READONLY, &old))
+        {
+            UnmapViewOfFile(view);
+            return error(LoadErrorCode::AccessDenied, LoadStage::Validating);
+        }
+    }
     UniqueView guard(view);
     auto *header = static_cast<const SceneHeader *>(view);
     if (!validate_scene(*header, layout.totalBytes) || header->count != layout.count ||
@@ -286,8 +320,13 @@ LoadResult run_helper(HANDLE file, uint64_t inputBytes, const Probe &probe,
     if (stop.stop_requested())
         return error(LoadErrorCode::Cancelled, LoadStage::Validating);
     auto scene = std::make_shared<gs::SplatScene>();
-    scene->storage =
-        std::shared_ptr<const void>(guard.release(), [](const void *p) { UnmapViewOfFile(p); });
+    scene->storage = std::shared_ptr<const void>(
+        guard.release(), [sensitive = secret != nullptr, size = layout.totalBytes](const void *p) {
+            DWORD old{};
+            if (sensitive && VirtualProtect(const_cast<void *>(p), size, PAGE_READWRITE, &old))
+                SecureZeroMemory(const_cast<void *>(p), size);
+            UnmapViewOfFile(p);
+        });
     scene->count = header->count;
     scene->shDegree = header->shDegree;
     scene->sourceFormat = static_cast<gs::SourceFormat>(header->sourceFormat);
@@ -343,8 +382,7 @@ class ModelLoader final : public IModelLoader
             if (stop.stop_requested())
                 return error(LoadErrorCode::Cancelled, stage);
             report(LoadStage::Opening);
-            if (request.limits.maxSplats > UINT32_MAX ||
-                request.plyCoordinates > Coordinates::Rub)
+            if (request.limits.maxSplats > UINT32_MAX || request.plyCoordinates > Coordinates::Rub)
                 return error(LoadErrorCode::ResourceLimit, stage,
                              "Limits may only tighten defaults");
             UniqueHandle file(CreateFileW(request.path.c_str(), GENERIC_READ, FILE_SHARE_READ,
@@ -356,10 +394,9 @@ class ModelLoader final : public IModelLoader
             LARGE_INTEGER size{};
             if (!GetFileSizeEx(file.get(), &size))
                 return error(LoadErrorCode::IoFailure, stage);
-            if (size.QuadPart < 0 ||
-                static_cast<uint64_t>(size.QuadPart) > request.limits.maxInputBytes)
+            if (size.QuadPart < 0)
                 return error(LoadErrorCode::ResourceLimit, stage, "Input byte limit");
-            const uint64_t inputBytes = static_cast<uint64_t>(size.QuadPart);
+            uint64_t inputBytes = static_cast<uint64_t>(size.QuadPart);
             std::vector<uint8_t> prefix(
                 static_cast<size_t>(std::min<uint64_t>(inputBytes, 1 << 20)));
             DWORD read = 0;
@@ -368,7 +405,30 @@ class ModelLoader final : public IModelLoader
                                     read != prefix.size()))
                 return error(LoadErrorCode::IoFailure, stage);
             report(LoadStage::Inspecting, read, inputBytes);
-            auto probe = probe_file(prefix, inputBytes, request.limits);
+            std::unique_ptr<protected_io::Secret> secret;
+            ProbeResult probe;
+            const auto ext = request.path.extension().wstring();
+            bool ep = !_wcsicmp(ext.c_str(), L".eply"), es = !_wcsicmp(ext.c_str(), L".espz");
+            if (prefix.size() >= 8 && !memcmp(prefix.data(), "GSENC001", 8))
+            {
+                secret = std::make_unique<protected_io::Secret>();
+                protected_io::Reader reader(file.get(), *secret, false);
+                inputBytes = reader.length;
+                if (inputBytes > request.limits.maxInputBytes)
+                    return error(LoadErrorCode::ResourceLimit, stage);
+                probe = probe_file(reader.prefix(), inputBytes, request.limits);
+                if ((ep && !reader.ply) || (es && reader.ply) ||
+                    (probe.ok && (probe.probe.format == SourceFormat::Ply) != reader.ply))
+                    throw protected_io::Invalid{};
+            }
+            else
+            {
+                if (ep || es)
+                    throw protected_io::Invalid{};
+                if (inputBytes > request.limits.maxInputBytes)
+                    return error(LoadErrorCode::ResourceLimit, stage);
+                probe = probe_file(prefix, inputBytes, request.limits);
+            }
             if (!probe.ok)
                 return probe.failure;
             auto layout = make_layout(probe.probe, request.limits.maxSceneBytes);
@@ -377,9 +437,8 @@ class ModelLoader final : public IModelLoader
             if (stop.stop_requested())
                 return error(LoadErrorCode::Cancelled, stage);
             report(LoadStage::Decoding, 0, inputBytes);
-            auto result =
-                run_helper(file.get(), inputBytes, probe.probe, *layout,
-                           request.plyCoordinates, stop, options_);
+            auto result = run_helper(file.get(), inputBytes, probe.probe, *layout,
+                                     request.plyCoordinates, stop, options_, secret.get());
             if (std::holds_alternative<LoadError>(result))
                 return result;
             report(LoadStage::Validating, 0, inputBytes);
@@ -389,6 +448,14 @@ class ModelLoader final : public IModelLoader
             if (stop.stop_requested())
                 return error(LoadErrorCode::Cancelled, stage);
             return result;
+        }
+        catch (const protected_io::Denied &)
+        {
+            return error(LoadErrorCode::AccessDenied, stage, "Model authorization required");
+        }
+        catch (const protected_io::Invalid &)
+        {
+            return error(LoadErrorCode::InvalidHeader, stage, "Model authentication failed");
         }
         catch (const ObserverException &)
         {

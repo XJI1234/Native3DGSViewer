@@ -1,3 +1,4 @@
+#include "../../src/model-protection/reader.h"
 #include "load-spz.h"
 #include "model-io/model_loader.h"
 #include "normalize.h"
@@ -168,6 +169,29 @@ struct FaultMode
     }
 };
 } // namespace
+
+TEST(ModelIo, WipesProtectedBuffersOnExceptionAndClearsSecret)
+{
+    protected_io::Buffer bytes(4096, 0x7b);
+    try {
+        protected_io::Wipe guard{bytes};
+        throw protected_io::Invalid{};
+    } catch (const protected_io::Invalid &) {}
+    EXPECT_TRUE(std::ranges::all_of(bytes, [](auto v){return v==0;}));
+    protected_io::Secret secret;
+    secret.data.fill(0x75);
+    secret.clear();
+    EXPECT_TRUE(std::ranges::all_of(secret.data, [](auto v){return v==0;}));
+}
+
+TEST(ModelIo, RejectsPlaintextUnderProtectedExtension)
+{
+    TempFile file(L".EPLY");
+    write_ply(file.path, names());
+    auto result = make_model_loader()->load({file.path}, {}, {});
+    ASSERT_TRUE(std::holds_alternative<LoadError>(result));
+    EXPECT_EQ(std::get<LoadError>(result).code, LoadErrorCode::InvalidHeader);
+}
 
 TEST(ModelIo, RejectsMissingFile)
 {

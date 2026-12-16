@@ -144,3 +144,6 @@ ctest --test-dir out/cmake -C Release --output-on-failure
 - [Spark 控制文档](../../spark-2.0.0/docs/docs/controls.md)和[现有 Viewer 视口](../../Viewer/src/components/SparkViewport.vue)仅作用户能力参照；Windows 键鼠映射按本文验收。
 - [WinUI 3 桌面应用](https://learn.microsoft.com/windows/apps/winui/winui3/)、[SwapChainPanel native 绑定](https://learn.microsoft.com/windows/win32/api/windows.ui.xaml.media.dxinterop/nf-windows-ui-xaml-media-dxinterop-iswapchainpanelnative-setswapchain)、[Windows App SDK 文件选择器](https://learn.microsoft.com/windows/apps/develop/files/).
 - 本机已完成 WinUI 窗口启动与正常关闭、安装包安装/卸载冒烟检查；跨 DPI、跨设备与画质/性能门槛仍按[验证记录](desktop-viewer-verification.md)继续验收。
+## 离线授权
+
+打开和拖入支持 .eply、.espz 与 .gslic。授权请求由用户发起，默认尝试平台密钥，软件密钥需要显式选择。导入成功后重新打开模型。加密场景不提供明文导出功能。
