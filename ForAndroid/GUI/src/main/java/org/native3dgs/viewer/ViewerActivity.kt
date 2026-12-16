@@ -1,6 +1,10 @@
 package org.native3dgs.viewer
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.widget.Toast
+import org.native3dgs.sdk.ModelAuthorization
+import org.native3dgs.sdk.LicenseRequired
 import android.content.Intent
 import android.content.res.Configuration
 import android.database.Cursor
@@ -222,6 +226,81 @@ class ViewerActivity : Activity(), ViewerUi.Actions, SurfaceHolder.Callback {
         catch (error: EngineException) { Log.w(TAG, "Surface detach failed: ${error.code}") }
     }
 
+    private val auth by lazy { ModelAuthorization(this) }
+    private var retryModel: Uri? = null
+    private fun pick(code: Int) {
+        val action = when(code) {
+            PICK_TREE -> Intent.ACTION_OPEN_DOCUMENT_TREE
+            CREATE_REQUEST -> Intent.ACTION_CREATE_DOCUMENT
+            else -> Intent.ACTION_OPEN_DOCUMENT
+        }
+        startActivityForResult(Intent(action).apply {
+            if (code != PICK_TREE) {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (code == CREATE_REQUEST) "application/octet-stream" else "*/*"
+            }
+            if(code == CREATE_REQUEST) putExtra(Intent.EXTRA_TITLE,"Android.gsreq")
+        }, code)
+    }
+    private fun notifyUser(text: String) = Toast.makeText(this,text,Toast.LENGTH_LONG).show()
+    override fun authorization() {
+        val ids = auth.publishers()
+        val labels = listOf("打开模型目录（自动匹配许可证）", "导入发布公钥 .gspub", "导出设备请求 .gsreq", "手动导入许可证 .gslic") +
+            ids.map { "已信任 · SHA-256\n$it" }
+        AlertDialog.Builder(this).setTitle("模型授权 · ${ids.size} 个发布者")
+            .setItems(labels.toTypedArray()) { _, index ->
+                when(index) {
+                    0 -> pick(PICK_TREE)
+                    1 -> pick(PICK_PUBLIC)
+                    2 -> pick(CREATE_REQUEST)
+                    3 -> pick(PICK_LICENSE)
+                    else -> {
+                        val id = ids[index-4]
+                        AlertDialog.Builder(this).setTitle("移除发布公钥？").setMessage(id)
+                            .setPositiveButton("移除") { _,_ -> authorizationTask { withContext(Dispatchers.IO) { auth.removePublisher(id) }; authorization() } }
+                            .setNegativeButton("取消",null).show()
+                    }
+                }
+            }.setNegativeButton("关闭",null).show()
+    }
+    private fun authorizationTask(task: suspend () -> Unit) {
+        scope.launch {
+            try { task() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { notifyUser("操作失败，请检查文件、重复公钥和设备授权。") }
+        }
+    }
+    private fun handleAuthorization(code: Int, uri: Uri) = authorizationTask {
+        when(code) {
+            PICK_PUBLIC -> {
+                val id = withContext(Dispatchers.IO) { auth.inspectPublisher(uri) }
+                AlertDialog.Builder(this).setTitle("信任发布者？").setMessage("请核对 SHA-256 指纹\n$id")
+                    .setPositiveButton("信任并导入") { _,_ -> authorizationTask {
+                        withContext(Dispatchers.IO) { auth.importPublisher(uri,id) }
+                        authorization()
+                    } }.setNegativeButton("取消",null).show()
+            }
+            CREATE_REQUEST -> {
+                withContext(Dispatchers.IO) { requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { it.write(auth.deviceRequest()) } }
+                notifyUser("设备请求已导出")
+            }
+            PICK_LICENSE -> {
+                withContext(Dispatchers.IO) { auth.importLicense(uri) }
+                notifyUser("已导入许可证")
+                retryModel?.let { openDocument(it) }
+            }
+            PICK_TREE -> {
+                val files = withContext(Dispatchers.IO) { auth.documents(uri) }
+                val models = files.keys.filterNot { it.endsWith(".gslic",true) }
+                fun select(name: String) = openDocument(files.getValue(name),files,name)
+                when(models.size) {
+                    0 -> notifyUser("此目录内没有 EPLY 或 ESPZ 模型")
+                    1 -> select(models.first())
+                    else -> AlertDialog.Builder(this).setTitle("选择加密模型").setItems(models.toTypedArray()) { _,i -> select(models[i]) }.show()
+                }
+            }
+        }
+    }
     override fun open() {
         val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -234,12 +313,13 @@ class ViewerActivity : Activity(), ViewerUi.Actions, SurfaceHolder.Callback {
     @Deprecated("Result callback for platform document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != PICK_MODEL || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        openDocument(uri)
+        if(requestCode == PICK_MODEL) openDocument(uri) else handleAuthorization(requestCode,uri)
     }
 
-    private fun openDocument(uri: Uri) {
+    private fun openDocument(uri: Uri, files: Map<String,Uri> = emptyMap(), chosenName: String? = null) {
+        retryModel = null
         val current = engine ?: return
         loadStartedAtNanos = SystemClock.elapsedRealtimeNanos()
         selection++
@@ -253,11 +333,11 @@ class ViewerActivity : Activity(), ViewerUi.Actions, SurfaceHolder.Callback {
         render()
         opening = scope.launch {
             try {
-                val name = withContext(Dispatchers.IO) { displayName(uri) }
+                val name = chosenName ?: withContext(Dispatchers.IO) { displayName(uri) }
                 if (token != selection) return@launch
                 pendingName = name
                 render()
-                val id = current.open(uri)
+                val id = current.open(uri,name,files)
                 if (token != selection) {
                     try { current.cancel(id) } catch (_: EngineException) { }
                     return@launch
@@ -269,7 +349,16 @@ class ViewerActivity : Activity(), ViewerUi.Actions, SurfaceHolder.Callback {
             } catch (error: Exception) {
                 if (token == selection) {
                     pendingName = null
-                    message = getString(if (error is EngineException && error.code == 5)
+                    if (error is LicenseRequired) {
+                        retryModel = uri
+                        message = error.message
+                        render()
+                        AlertDialog.Builder(this@ViewerActivity).setTitle("需要模型许可").setMessage(error.message)
+                            .setPositiveButton("手动导入") { _,_ -> pick(PICK_LICENSE) }
+                            .setNeutralButton("授权管理") { _,_ -> authorization() }.setNegativeButton("取消",null).show()
+                        return@launch
+                    }
+                    message = if(error is UnsupportedOperationException) error.message else getString(if (error is EngineException && error.code == 5)
                         R.string.out_of_memory else R.string.open_failed)
                     Log.w(TAG, "Open failed: ${(error as? EngineException)?.code ?: -1}")
                     render()
@@ -504,5 +593,9 @@ class ViewerActivity : Activity(), ViewerUi.Actions, SurfaceHolder.Callback {
     companion object {
         private const val TAG = "Native3dgsViewer"
         private const val PICK_MODEL = 1
+        private const val PICK_TREE = 2
+        private const val PICK_PUBLIC = 3
+        private const val CREATE_REQUEST = 4
+        private const val PICK_LICENSE = 5
     }
 }

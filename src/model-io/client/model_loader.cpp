@@ -412,7 +412,7 @@ class ModelLoader final : public IModelLoader
             if (prefix.size() >= 8 && !memcmp(prefix.data(), "GSENC001", 8))
             {
                 secret = std::make_unique<protected_io::Secret>();
-                protected_io::Reader reader(file.get(), *secret, false);
+                protected_io::Reader reader(file.get(), *secret, false, request.path);
                 inputBytes = reader.length;
                 if (inputBytes > request.limits.maxInputBytes)
                     return error(LoadErrorCode::ResourceLimit, stage);

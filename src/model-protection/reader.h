@@ -2,6 +2,7 @@
 #include "../model-io/common/win_handle.h"
 #include <array>
 #include <bcrypt.h>
+#include <filesystem>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -59,7 +60,7 @@ class Reader
     uint64_t length{};
     bool ply{};
     // Host resolves a license. Helper accepts only the authenticated host manifest.
-    Reader(HANDLE input, Secret &secret, bool helper);
+    Reader(HANDLE input, Secret &secret, bool helper, const std::filesystem::path &source = {});
     Reader(const Reader &) = delete;
     ~Reader();
     Bytes prefix();

@@ -61,13 +61,13 @@ void save(const fs::path &path, Bytes data)
           WriteFile(file.get(), data.data(), static_cast<DWORD>(data.size()), &n, nullptr) &&
           n == data.size());
 }
-Buffer publisher()
+fs::path deployed_path()
 {
     std::wstring path(32768, 0);
     auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     allow(length && length < path.size());
     path.resize(length);
-    return load(fs::path(path).parent_path() / L"publisher.gspub", 182);
+    return fs::path(path).parent_path() / L"publisher.gspub";
 }
 struct Algorithm
 {
@@ -90,12 +90,12 @@ Digest sha(Bytes bytes)
                        hash.data(), 32) == 0);
     return hash;
 }
-Digest verify(Bytes spki, Bytes id, std::string_view domain, Bytes body, Bytes signature)
+BCRYPT_KEY_HANDLE public_key(Bytes spki)
 {
-    allow(equal(Bytes(sha(spki)).first(16), id));
-    Buffer message(domain.begin(), domain.end());
-    message.insert(message.end(), body.begin(), body.end());
-    auto digest = sha(message);
+    constexpr uint8_t prefix[] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48,
+                                  0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48,
+                                  0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04};
+    require(spki.size() == 91 && equal(spki.first(sizeof(prefix)), prefix));
     Algorithm alg(BCRYPT_ECDSA_P256_ALGORITHM);
     BCRYPT_ECCKEY_BLOB header{BCRYPT_ECDSA_PUBLIC_P256_MAGIC, 32};
     uint8_t blob[sizeof(header) + 64];
@@ -104,17 +104,30 @@ Digest verify(Bytes spki, Bytes id, std::string_view domain, Bytes body, Bytes s
     BCRYPT_KEY_HANDLE key{};
     allow(BCryptImportKeyPair(alg.handle, nullptr, BCRYPT_ECCPUBLIC_BLOB, &key, blob, sizeof(blob),
                               0) == 0);
+    return key;
+}
+Digest verify(Bytes spki, Bytes id, std::string_view domain, Bytes body, Bytes signature)
+{
+    allow(equal(Bytes(sha(spki)).first(16), id));
+    Buffer message(domain.begin(), domain.end());
+    message.insert(message.end(), body.begin(), body.end());
+    auto digest = sha(message);
+    auto key = public_key(spki);
     auto result = BCryptVerifySignature(key, nullptr, digest.data(), 32, ptr(signature), 64, 0);
     BCryptDestroyKey(key);
     require(result == 0);
     return digest;
 }
-fs::path license_path(Bytes digest)
+fs::path user_root()
 {
     PWSTR raw{};
     allow(SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &raw)));
     fs::path folder(raw);
     CoTaskMemFree(raw);
+    return folder / L"Native3DGS";
+}
+std::wstring hex_name(Bytes digest)
+{
     std::wstring name;
     for (auto b : digest)
     {
@@ -122,7 +135,64 @@ fs::path license_path(Bytes digest)
         name += hex[b >> 4];
         name += hex[b & 15];
     }
-    return folder / L"Native3DGS" / L"Licenses" / (name + L".gslic");
+    return name;
+}
+fs::path license_path(Bytes digest)
+{
+    return user_root() / L"Licenses" / (hex_name(digest) + L".gslic");
+}
+Buffer checked_publisher(const fs::path &path)
+{
+    auto data = load(path, 182);
+    auto model = Bytes(data).first(91), license = Bytes(data).last(91);
+    require(!equal(model, license));
+    BCryptDestroyKey(public_key(model));
+    BCryptDestroyKey(public_key(license));
+    return data;
+}
+struct Entry
+{
+    PublisherInfo info;
+    Buffer data;
+};
+std::vector<Entry> trusted()
+{
+    std::vector<Entry> entries;
+    auto add = [&](const fs::path &path, bool deployed) {
+        try
+        {
+            auto data = checked_publisher(path);
+            auto fingerprint = hex_name(sha(data));
+            if (!deployed && path.stem() != fingerprint)
+                return;
+            if (std::ranges::any_of(entries, [&](const auto &entry) {
+                    return entry.info.fingerprint == fingerprint;
+                }))
+                return;
+            entries.push_back({{fingerprint, deployed}, std::move(data)});
+        }
+        catch (const Invalid &)
+        {
+        }
+        catch (const Denied &)
+        {
+        }
+    };
+    add(deployed_path(), true);
+    auto folder = user_root() / L"Publishers";
+    if (fs::exists(folder))
+        for (const auto &entry : fs::directory_iterator(folder))
+            if (entry.path().extension() == L".gspub" && !entry.is_symlink() &&
+                entry.is_regular_file())
+                add(entry.path(), false);
+    return entries;
+}
+Buffer publisher(Bytes id, bool license)
+{
+    for (auto &entry : trusted())
+        if (equal(Bytes(sha(Bytes(entry.data).subspan(license ? 91 : 0, 91))).first(16), id))
+            return std::move(entry.data);
+    throw Denied{};
 }
 struct Device
 {
@@ -208,7 +278,7 @@ detail::UniqueHandle pin_helper(const std::wstring &path, Bytes expected)
                                              static_cast<size_t>(size.QuadPart)})));
     return file;
 }
-Reader::Reader(HANDLE input, Secret &secret, bool helper) : file(input)
+Reader::Reader(HANDLE input, Secret &secret, bool helper, const fs::path &source) : file(input)
 {
     LARGE_INTEGER size{};
     require(GetFileSizeEx(file, &size) && SetFilePointerEx(file, {}, nullptr, FILE_BEGIN));
@@ -229,16 +299,41 @@ Reader::Reader(HANDLE input, Secret &secret, bool helper) : file(input)
     read_exact(file, signature);
     Buffer body(header.begin(), header.end());
     body.insert(body.end(), hashes.begin(), hashes.end());
-    auto trust = publisher();
+    auto trust = publisher(Bytes(header).subspan(44, 16), false);
     auto d = verify(Bytes(trust).first(91), Bytes(header).subspan(44, 16), "GS-MODEL-v1", body,
                     signature);
     if (helper)
         require(equal(Bytes(secret.data).last(32), d));
     else
     {
-        auto license = load(license_path(d), 424);
-        allow(equal(Bytes(license).subspan(40, 32), d));
-        unlock(license, trust, secret);
+        auto try_license = [&](const fs::path &path) {
+            try
+            {
+                auto license = load(path, 424);
+                allow(equal(Bytes(license).subspan(40, 32), d));
+                unlock(license, trust, secret);
+                return true;
+            }
+            catch (const Invalid &)
+            {
+                return false;
+            }
+            catch (const Denied &)
+            {
+                return false;
+            }
+        };
+        auto sibling = [&](const fs::path &path) {
+            auto attrs = GetFileAttributesW(path.c_str());
+            return attrs != INVALID_FILE_ATTRIBUTES &&
+                   !(attrs & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) &&
+                   try_license(path);
+        };
+        auto full = source, stem = source;
+        full += L".gslic";
+        stem.replace_extension(L".gslic");
+        allow((!source.empty() && (sibling(full) || sibling(stem))) ||
+              try_license(license_path(d)));
         memcpy(secret.data.data() + 32, d.data(), 32);
     }
     Algorithm aes(BCRYPT_AES_ALGORITHM);
@@ -318,6 +413,57 @@ void Reader::finish()
 namespace gs::io
 {
 using namespace protected_io;
+std::wstring publisher_fingerprint(const std::filesystem::path &source) noexcept
+{
+    try
+    {
+        return hex_name(sha(checked_publisher(source)));
+    }
+    catch (...)
+    {
+        return {};
+    }
+}
+std::vector<PublisherInfo> list_publishers()
+{
+    std::vector<PublisherInfo> result;
+    for (auto &entry : trusted())
+        result.push_back(std::move(entry.info));
+    return result;
+}
+bool import_publisher(const std::filesystem::path &source, const std::wstring &confirmed) noexcept
+{
+    try
+    {
+        auto data = checked_publisher(source);
+        allow(hex_name(sha(data)) == confirmed);
+        for (const auto &entry : trusted())
+            allow(!equal(Bytes(data).first(91), Bytes(entry.data).first(91)) &&
+                  !equal(Bytes(data).last(91), Bytes(entry.data).last(91)));
+        auto folder = user_root() / L"Publishers";
+        std::filesystem::create_directories(folder);
+        save(folder / (confirmed + L".gspub"), data);
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+bool remove_publisher(const std::wstring &fingerprint) noexcept
+{
+    try
+    {
+        for (const auto &item : list_publishers())
+            if (!item.deployed && item.fingerprint == fingerprint)
+                return std::filesystem::remove(user_root() / L"Publishers" /
+                                               (fingerprint + L".gspub"));
+    }
+    catch (...)
+    {
+    }
+    return false;
+}
 bool export_device_request(const std::filesystem::path &path, bool software) noexcept
 {
     try
@@ -344,7 +490,7 @@ bool import_license(const std::filesystem::path &path) noexcept
     {
         auto bytes = load(path, 424);
         Secret secret;
-        unlock(bytes, publisher(), secret);
+        unlock(bytes, publisher(Bytes(bytes).subspan(8, 16), true), secret);
         auto target = license_path(Bytes(bytes).subspan(40, 32));
         std::filesystem::create_directories(target.parent_path());
         auto temp = target;

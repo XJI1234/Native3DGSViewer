@@ -15,6 +15,7 @@ import android.widget.TextView
 
 internal class ViewerUi(private val context: Context, private val actions: Actions) {
     interface Actions {
+        fun authorization()
         fun open()
         fun closeScene()
         fun fit()
@@ -71,6 +72,7 @@ internal class ViewerUi(private val context: Context, private val actions: Actio
     private var elevation = 0f
     private var upPressed = false
     private var downPressed = false
+    private val auth = command("授权", actions::authorization)
     private val open = command(context.getString(R.string.open), true, actions::open)
     private val close = command(context.getString(R.string.close), actions::closeScene)
     private val fit = command(context.getString(R.string.fit), actions::fit)
@@ -129,10 +131,10 @@ internal class ViewerUi(private val context: Context, private val actions: Actio
     }
 
     fun layout(widthDp: Int) {
-        val nextCompact = widthDp < 760
+        val nextCompact = widthDp < 840
         if (toolbar.childCount != 0 && compact == nextCompact) return
         compact = nextCompact
-        listOf(open, close, fit, reset, flip, fixed, free, fullQuality, mobileQuality,
+        listOf(open, auth, close, fit, reset, flip, fixed, free, fullQuality, mobileQuality,
             renderScale).forEach { button ->
             (button.parent as? ViewGroup)?.removeView(button)
         }
@@ -145,7 +147,7 @@ internal class ViewerUi(private val context: Context, private val actions: Actio
         if (compact) {
             val upper = row()
             upper.addView(title, LinearLayout.LayoutParams(0, -1, 1f))
-            upper.addView(open); upper.addView(fixed); upper.addView(free)
+            upper.addView(open); upper.addView(auth); upper.addView(fixed); upper.addView(free)
             toolbar.addView(upper, LinearLayout.LayoutParams(-1, dp(52)))
             val lower = row()
             lower.addView(close); lower.addView(fit); lower.addView(reset); lower.addView(flip)
@@ -159,7 +161,7 @@ internal class ViewerUi(private val context: Context, private val actions: Actio
         } else {
             val single = row()
             single.addView(title, LinearLayout.LayoutParams(0, -1, 1f))
-            listOf(open, close, fit, reset, flip, fixed, free, fullQuality,
+            listOf(open, auth, close, fit, reset, flip, fixed, free, fullQuality,
                 mobileQuality).forEach(single::addView)
             single.addView(renderScale, LinearLayout.LayoutParams(-2, -1).apply {
                 marginStart = dp(12)

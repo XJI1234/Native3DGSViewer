@@ -38,7 +38,7 @@ for(const record of build.records) {
     for (const required of [`vendor/${tarball}`, 'pnpm-lock.yaml']) {
         if (!relativeFiles.includes(required)) throw Error('Required tracked source missing: ' + required);
     }
-    const rootFiles = new Set(['.gitignore', '.gitattributes', 'README.md', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'vite.config.ts', 'index.html']);
+    const rootFiles = new Set(['.gitignore', '.gitattributes', 'README.md', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'vite.config.ts', 'index.html']);
     for (const path of relativeFiles) {
         if (rootFiles.has(path) || /^src\/.*\.(ts|tsx|vue|css)$/.test(path) || path === 'scripts/copy-sdk-assets.mjs' || path === 'scripts/showcase.mjs' || path === `vendor/${tarball}`) continue;
         throw Error('File outside template source allowlist: ' + path);

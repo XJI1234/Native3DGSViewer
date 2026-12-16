@@ -23,3 +23,13 @@ export type {
 } from './splat-types/index';
 export { WebEngine };
 export const createEngine = (options: import('./engine/engine').EngineOptions) => WebEngine.create(options);
+export {
+    importPublisher,
+    inspectPublisher,
+    listPublishers,
+    modelLicenseCandidates,
+    type PublisherInfo,
+    publisherForLicense,
+    publisherIsStored,
+    removePublisher,
+} from './model-io/publishers';

@@ -61,6 +61,15 @@ foreach ($format in 'ply','spz') {
     Invoke-Checked dotnet @($protector,'verify',"$dir/vault",$model)
     Invoke-Checked $device @('check',$model) 1
     Invoke-Checked dotnet @($protector,'issue',"$dir/vault",$model,"$dir/customer.gsreq",$license)
+    Copy-Item $license "$model.gslic"
+    Invoke-Checked $device @('check',$model)
+    Copy-Item $license "$dir/test.gslic"
+    Set-FlippedByte "$model.gslic" 423
+    Invoke-Checked $device @('check',$model)
+    Remove-Item -LiteralPath "$dir/test.gslic"
+    Invoke-Checked $device @('check',$model) 1
+    Remove-Item -LiteralPath "$model.gslic"
+    Write-Host 'PASS automatic full name, short name and invalid sidecar rejection'
     Set-FlippedByte $license 423
     Invoke-Checked $device @('import',$license) 1
     Set-FlippedByte $license 423
@@ -99,4 +108,26 @@ Write-Host 'PASS batch issuance, shared device, model bindings, conflicts and ro
 if ($Web) {
     Push-Location "$repo/ForWeb"
     try { Invoke-Checked node @('tools/protection-test.mjs',$dir) } finally { Pop-Location }
+}
+$second = "$dir/second.gspub"
+Invoke-Checked dotnet @($protector,'init',"$dir/second-vault",$second)
+Invoke-Checked dotnet @($protector,'encrypt',"$dir/second-vault",(Resolve-Path $Spz).Path,"$dir/second.espz")
+Invoke-Checked dotnet @($protector,'issue',"$dir/second-vault","$dir/second.espz","$dir/customer.gsreq","$dir/second.gslic")
+Move-Item -LiteralPath "$dir/publisher.gspub" -Destination "$dir/first.gspub"
+try {
+    Invoke-Checked $device @('trust',"$dir/customer.gsreq") 1
+    Invoke-Checked $device @('trust',"$dir/first.gspub")
+    Invoke-Checked $device @('trust',"$dir/first.gspub") 1
+    Invoke-Checked $device @('import',"$dir/second.gslic") 1
+    Invoke-Checked $device @('trust',$second)
+    Invoke-Checked $device @('import',"$dir/second.gslic")
+    Invoke-Checked $device @('check',"$dir/test.espz","$dir/second.espz")
+    Invoke-Checked $device @('untrust',$second)
+    Invoke-Checked $device @('check',"$dir/second.espz") 1
+    Invoke-Checked $device @('check',"$dir/test.espz")
+    Write-Host 'PASS multiple publishers, duplicate, isolation and removal'
+} finally {
+    & $device untrust $second
+    & $device untrust "$dir/first.gspub"
+    Move-Item -LiteralPath "$dir/first.gspub" -Destination "$dir/publisher.gspub"
 }

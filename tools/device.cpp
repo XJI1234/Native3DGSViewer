@@ -12,6 +12,14 @@ int wmain(int argc, wchar_t **argv)
     std::wstring_view action(argv[1]);
     if (action == L"request" || action == L"request-software")
         return gs::io::export_device_request(argv[2], action == L"request-software") ? 0 : 1;
+    if (action == L"trust" || action == L"untrust")
+    {
+        auto id = gs::io::publisher_fingerprint(argv[2]);
+        return (action == L"trust" ? gs::io::import_publisher(argv[2], id)
+                                   : gs::io::remove_publisher(id))
+                   ? 0
+                   : 1;
+    }
     if (action == L"import")
         return gs::io::import_license(argv[2]) ? 0 : 1;
     if (action != L"check")

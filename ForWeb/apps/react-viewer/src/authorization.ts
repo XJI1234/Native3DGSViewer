@@ -1,4 +1,6 @@
 import {
+  inspectPublisher,
+  publisherForLicense,
   getOrCreateModelDevice,
   verifyModelLicense,
   type ModelProtection,
@@ -21,8 +23,32 @@ export async function exportRequest(active: () => boolean) {
     .join("")
     .toUpperCase();
 }
-export async function importLicense(file: File): Promise<ModelProtection> {
+export async function importLicense(
+  file: File,
+): Promise<{ protection: ModelProtection; localId: string }> {
   if (file.size !== 424) throw Error("许可证文件大小无效。");
+  const license = new Uint8Array(await file.arrayBuffer());
+  const local = await publisherForLicense(license);
+  const publisher = local ?? (await deployedPublisher());
+  if (!publisher) throw Error("请先导入此发布者的 .gspub 公钥。");
+  const device = await getOrCreateModelDevice();
+  if (!device.ok) throw Error("请在原浏览器和原站点导入许可证。");
+  const { privateKey, fingerprint } = device.value;
+  const protection = {
+    privateKey,
+    fingerprint,
+    publisher,
+    license,
+  };
+  const verified = await verifyModelLicense(protection);
+  if (!verified.ok) throw Error("许可证与设备或发布者不匹配。");
+  return {
+    protection,
+    localId: local ? (await inspectPublisher(local)).fingerprint : "",
+  };
+}
+
+async function deployedPublisher() {
   const url = new URL(
     `${import.meta.env.BASE_URL}publisher.gspub`,
     location.href,
@@ -33,19 +59,8 @@ export async function importLicense(file: File): Promise<ModelProtection> {
     cache: "no-store",
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw Error("站点未部署发布公钥。");
+  if (!response.ok) return undefined;
   const publisher = new Uint8Array(await response.arrayBuffer());
-  if (publisher.length !== 182) throw Error("站点发布公钥无效。");
-  const device = await getOrCreateModelDevice();
-  if (!device.ok) throw Error("请在原浏览器和原站点导入许可证。");
-  const { privateKey, fingerprint } = device.value;
-  const protection = {
-    privateKey,
-    fingerprint,
-    publisher,
-    license: new Uint8Array(await file.arrayBuffer()),
-  };
-  const verified = await verifyModelLicense(protection);
-  if (!verified.ok) throw Error("许可证与设备或发布者不匹配。");
-  return protection;
+  if (publisher.length !== 182) return undefined;
+  return publisher;
 }

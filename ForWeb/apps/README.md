@@ -24,6 +24,6 @@ node tools/template-tests.mjs
 
 记录源文件、锁文件、vendored SDK和完整dist哈希后，审查、提交模板，再运行`node tools/package-templates.mjs`。打包要求clean committed source与完整构建inventory一致，校验SDK release archive及模板内SDK tarball完全相同，并只打包源码allowlist。源码包内带MANIFEST.json和资产哈希，不发布独立哈希文件，标明模板commit、实际SDKcommit和对应版本标签。
 
-SDK: `Native3DGS-SDK-0.3.0-Web-WebGPU.zip`；模板：`Native3DGS-Template-0.3.0-Web-React.zip`、`Native3DGS-Template-0.3.0-Web-Vue.zip`。发布前将两份源码包分别解压到干净目录并使用frozen lockfile安装、测试和构建。
+SDK: `Native3DGS-SDK-0.3.1-Web-WebGPU.zip`；模板：`Native3DGS-Template-0.3.1-Web-React.zip`、`Native3DGS-Template-0.3.1-Web-Vue.zip`。发布前将两份源码包分别解压到干净目录并使用frozen lockfile安装、测试和构建。
 
 两个模板默认使用本地设备授权。自动展示的同源站点示例与启用步骤见各自 README。构建后执行 `node tools/showcase-test.mjs <Windows roundtrip 测试目录>` 验证两种授权路径。

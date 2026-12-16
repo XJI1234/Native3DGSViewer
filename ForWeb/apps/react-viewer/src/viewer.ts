@@ -1,3 +1,11 @@
+import {
+  inspectPublisher,
+  modelLicenseCandidates,
+  publisherIsStored,
+  importPublisher,
+  listPublishers,
+  removePublisher,
+} from "@native3dgs/web";
 import { exportRequest, importLicense } from "./authorization";
 import type {
   ModelProtection,
@@ -17,6 +25,8 @@ export interface ViewerState {
   capturing: boolean;
   closing: boolean;
   position: string;
+  folderModels: string[];
+  publishers: string[];
   authorization: string;
   authorizing: boolean;
 }
@@ -31,10 +41,15 @@ export class ViewerSession {
     capturing: false,
     closing: false,
     position: "未提供",
+    folderModels: [],
+    publishers: [],
     authorization: "",
     authorizing: false,
   };
   private listeners = new Set<() => void>();
+  private folder: File[] = [];
+  private pendingFile?: File;
+  private localId = "";
   private protection?: ModelProtection;
   private operation: LoadOperation | undefined;
   private alive = true;
@@ -75,6 +90,7 @@ export class ViewerSession {
   }
   private async open(source: Source, name: string): Promise<void> {
     if (!this.alive || this.state.closing) return;
+    delete this.pendingFile;
     const epoch = ++this.epoch;
     this.publish({ candidate: name, message: "" });
     const operation = this.engine.open(source);
@@ -83,18 +99,80 @@ export class ViewerSession {
     if (!this.alive || epoch !== this.epoch) return;
     this.operation = undefined;
     this.publish({ candidate: "", ...(result.ok ? { name } : {}) });
+    if (
+      !result.ok &&
+      source.kind === "blob" &&
+      source.protection &&
+      result.error.code === "InvalidInput"
+    ) {
+      if (source.blob instanceof File) this.pendingFile = source.blob;
+      this.publish({
+        message: "请核对发布公钥、模型和设备，并手动导入对应 .gslic 许可证。",
+      });
+      return;
+    }
     this.result(result);
+  }
+  async refreshPublishers() {
+    try {
+      this.publish({
+        publishers: (await listPublishers()).map((p) => p.fingerprint),
+      });
+    } catch {
+      this.publish({ message: "无法读取站点公钥存储。" });
+    }
+  }
+  async managePublisher(input: File | string) {
+    if (!this.alive || this.state.authorizing) return;
+    this.publish({ authorizing: true, message: "" });
+    try {
+      if (typeof input === "string") {
+        if (!window.confirm(`移除此公钥？后续打开模型时需重新信任。\n${input}`))
+          return;
+        removePublisher(input);
+        if (this.localId === input) {
+          delete this.protection;
+          this.localId = "";
+        }
+        this.publish({ authorization: "已移除发布公钥。" });
+      } else {
+        if (input.size !== 182) throw Error("请选择有效的 .gspub 公钥。 ");
+        const bytes = new Uint8Array(await input.arrayBuffer());
+        const { fingerprint } = await inspectPublisher(bytes);
+        if (
+          !this.alive ||
+          !window.confirm(
+            `请向发布者核对 SHA-256 指纹，确认信任后导入。\n${fingerprint}`,
+          )
+        )
+          return;
+        await importPublisher(bytes, fingerprint);
+        this.publish({ authorization: "已导入发布公钥。" });
+      }
+      await this.refreshPublishers();
+    } catch (e) {
+      this.publish({
+        message: e instanceof Error ? e.message : "公钥操作失败",
+      });
+    } finally {
+      this.publish({ authorizing: false });
+    }
   }
   async authorize(file?: File): Promise<void> {
     if (!this.alive || this.state.authorizing) return;
     this.publish({ authorizing: true, message: "" });
     try {
       if (file) {
-        const protection = await importLicense(file);
+        const { protection, localId } = await importLicense(file);
         if (!this.alive) return;
+        this.localId = localId;
         this.protection = protection;
+        const pending = this.pendingFile;
+        if (pending) this.openFile(pending);
         this.publish({
-          authorization: `已验证 ${file.name}，请打开对应模型。`,
+          authorization: pending
+            ? `已验证 ${file.name}`
+            : `已验证 ${file.name}，请打开对应模型。`,
         });
       } else {
         const fingerprint = await exportRequest(() => this.alive);
@@ -115,15 +193,93 @@ export class ViewerSession {
     if (!id) return;
     void this.open({ kind: "showcase", modelId: id }, id);
   }
+  setFolder(files: File[]) {
+    this.folder = files.filter((f) => /\.(eply|espz|gslic)$/i.test(f.name));
+    const models = this.folder.filter((f) => /\.e(ply|spz)$/i.test(f.name));
+    this.publish({
+      folderModels: models.map((f) => f.webkitRelativePath || f.name),
+      message: models.length ? "" : "目录中没有 EPLY 或 ESPZ 模型。",
+    });
+    if (models.length === 1)
+      this.openGroup([
+        models[0]!,
+        ...this.folder.filter((f) => /\.gslic$/i.test(f.name)),
+      ]);
+  }
+  openFolderModel(path: string) {
+    const file = this.folder.find(
+      (f) => (f.webkitRelativePath || f.name) === path,
+    );
+    if (file)
+      this.openGroup([
+        file,
+        ...this.folder.filter((f) => /\.gslic$/i.test(f.name)),
+      ]);
+  }
+  openGroup(files: File[]) {
+    if (!files.length) return;
+    if (files.length === 1) {
+      this.openFile(files[0]!);
+      return;
+    }
+    const models = files.filter((f) => /\.e(ply|spz)$/i.test(f.name));
+    if (models.length !== 1) {
+      this.publish({ message: "请选择一个加密模型和对应的 .gslic 许可证。" });
+      return;
+    }
+    void this.autoOpen(models[0]!, files);
+  }
+  private async autoOpen(file: File, files: File[]) {
+    delete this.pendingFile;
+    const token = ++this.epoch;
+    this.operation?.cancel();
+    this.operation = undefined;
+    this.publish({ candidate: file.name, message: "" });
+    try {
+      for (const license of await modelLicenseCandidates(file, files)) {
+        try {
+          const { protection, localId } = await importLicense(license);
+          if (!this.alive || token !== this.epoch) return;
+          this.localId = localId;
+          this.protection = protection;
+          this.publish({
+            candidate: "",
+            authorization: `已自动匹配 ${license.name}`,
+          });
+          this.openFile(file);
+          return;
+        } catch {
+          /* Try the shorter filename before manual import. */
+        }
+      }
+    } catch {
+      /* Prompt for manual import. */
+    }
+    if (this.alive && token === this.epoch) {
+      this.publish({ candidate: "" });
+      this.openFile(file);
+    }
+  }
   openFile(file: File): void {
+    if (/\.gspub$/i.test(file.name)) {
+      void this.managePublisher(file);
+      return;
+    }
     if (/\.gslic$/i.test(file.name)) {
       void this.authorize(file);
       return;
     }
     if (/\.e(ply|spz)$/i.test(file.name)) {
+      if (
+        this.localId &&
+        this.protection &&
+        !publisherIsStored(this.localId, this.protection.publisher)
+      )
+        delete this.protection;
       if (!this.protection) {
+        this.pendingFile = file;
         this.publish({
-          message: "请在模型授权中导入本浏览器的 .gslic 许可证。",
+          message: "未找到有效许可。请在模型授权中手动导入对应 .gslic 许可证。",
         });
         return;
       }
@@ -162,6 +318,11 @@ export class ViewerSession {
     }
   }
   cancel(): void {
+    if (!this.operation) {
+      ++this.epoch;
+      this.publish({ candidate: "" });
+    }
+    delete this.pendingFile;
     this.operation?.cancel();
   }
   flip(): void {
@@ -186,6 +347,7 @@ export class ViewerSession {
   }
   async close(): Promise<void> {
     if (!this.alive || this.state.closing) return;
+    delete this.pendingFile;
     ++this.epoch;
     this.operation?.cancel();
     this.operation = undefined;
@@ -245,6 +407,7 @@ export class ViewerSession {
   dispose(): void {
     this.alive = false;
     clearInterval(this.cameraTimer);
+    delete this.pendingFile;
     ++this.epoch;
     this.operation?.cancel();
     delete this.protection;

@@ -1,11 +1,11 @@
 {
   "git": {
     "dependencySourcesClean": true,
-    "commit": "9f4149ffece72ebfcacf72eaf2f68188f126cf9f",
-    "status": " M ForWeb/.gitignore\n M ForWeb/CHANGELOG.md\n M ForWeb/README.md\n M ForWeb/apps/README.md\n M ForWeb/apps/react-viewer/README.md\n M ForWeb/apps/react-viewer/package.json\n M ForWeb/apps/react-viewer/pnpm-lock.yaml\n M ForWeb/apps/react-viewer/src/App.tsx\n M ForWeb/apps/react-viewer/src/style.css\n M ForWeb/apps/react-viewer/src/viewer.test.ts\n M ForWeb/apps/react-viewer/src/viewer.ts\n D ForWeb/apps/react-viewer/vendor/native3dgs-web-0.2.2-preview.3.tgz\n D ForWeb/apps/react-viewer/vendor/native3dgs-web-0.2.2-preview.4.tgz\n M ForWeb/apps/react-viewer/vite.config.ts\n M ForWeb/apps/vue-viewer/README.md\n M ForWeb/apps/vue-viewer/package.json\n M ForWeb/apps/vue-viewer/pnpm-lock.yaml\n M ForWeb/apps/vue-viewer/src/App.vue\n M ForWeb/apps/vue-viewer/src/style.css\n M ForWeb/apps/vue-viewer/src/viewer.test.ts\n M ForWeb/apps/vue-viewer/src/viewer.ts\n D ForWeb/apps/vue-viewer/vendor/native3dgs-web-0.2.2-preview.3.tgz\n D ForWeb/apps/vue-viewer/vendor/native3dgs-web-0.2.2-preview.4.tgz\n M ForWeb/apps/vue-viewer/vite.config.ts\n M ForWeb/docs/SDK-guide.md\n M ForWeb/docs/SPEC-model-io.md\n M ForWeb/docs/SPEC-sdk-package.md\n M ForWeb/docs/verification/evidence/template-build-manifest.json\n M ForWeb/package.json\n M ForWeb/src/index.ts\n M ForWeb/src/model-io/backing.ts\n M ForWeb/src/model-io/decoder.worker.ts\n M ForWeb/src/model-io/loader.ts\n M ForWeb/src/model-io/wasm.ts\n M ForWeb/src/splat-types/index.ts\n M ForWeb/tools/package-release.mjs\n M ForWeb/tools/package-templates.mjs\n M src/model-io/client/model_loader.cpp\n M src/model-io/codecs/decode.cpp\n M src/model-io/codecs/decode.h\n M src/model-io/common/protocol.h\n M src/model-io/helper/main.cpp\n?? ForWeb/apps/react-viewer/scripts/showcase.mjs\n?? ForWeb/apps/react-viewer/src/authorization.ts\n?? ForWeb/apps/react-viewer/vendor/native3dgs-web-0.3.0.tgz\n?? ForWeb/apps/vue-viewer/scripts/showcase.mjs\n?? ForWeb/apps/vue-viewer/src/authorization.ts\n?? ForWeb/apps/vue-viewer/vendor/native3dgs-web-0.3.0.tgz\n?? ForWeb/src/model-io/protection.ts\n?? ForWeb/tools/protection-test.mjs\n?? ForWeb/tools/showcase-test.mjs\n",
+    "commit": "439f0b7ce296bc7bd2e10d9b87b16e9e0bda6c87",
+    "status": " M ForWeb/.gitignore\n M ForWeb/CHANGELOG.md\n M ForWeb/README.md\n M ForWeb/apps/README.md\n M ForWeb/apps/react-viewer/README.md\n M ForWeb/apps/react-viewer/package.json\n M ForWeb/apps/react-viewer/pnpm-lock.yaml\n M ForWeb/apps/react-viewer/src/App.tsx\n M ForWeb/apps/react-viewer/src/authorization.ts\n M ForWeb/apps/react-viewer/src/style.css\n M ForWeb/apps/react-viewer/src/viewer.ts\n D ForWeb/apps/react-viewer/vendor/native3dgs-web-0.3.0.tgz\n M ForWeb/apps/vue-viewer/README.md\n M ForWeb/apps/vue-viewer/package.json\n M ForWeb/apps/vue-viewer/pnpm-lock.yaml\n M ForWeb/apps/vue-viewer/src/App.vue\n M ForWeb/apps/vue-viewer/src/authorization.ts\n M ForWeb/apps/vue-viewer/src/style.css\n M ForWeb/apps/vue-viewer/src/viewer.ts\n D ForWeb/apps/vue-viewer/vendor/native3dgs-web-0.3.0.tgz\n M ForWeb/docs/SDK-guide.md\n M ForWeb/docs/SPEC-sdk-package.md\n M ForWeb/docs/verification/evidence/template-build-manifest.json\n M ForWeb/package.json\n M ForWeb/src/index.ts\n M ForWeb/tools/package-templates.mjs\n M ForWeb/tools/showcase-test.mjs\n M ForWeb/tools/template-build-inputs.mjs\n M src/model-io/client/model_loader.cpp\n?? ForWeb/apps/react-viewer/pnpm-workspace.yaml\n?? ForWeb/apps/react-viewer/vendor/native3dgs-web-0.3.1.tgz\n?? ForWeb/apps/vue-viewer/pnpm-workspace.yaml\n?? ForWeb/apps/vue-viewer/vendor/native3dgs-web-0.3.1.tgz\n?? ForWeb/src/model-io/publishers.ts\n",
     "dependencies": " 52eb8108c5bdec04579160ae17225d66034bd723 ../third_party/googletest (v1.17.0)\n 1a235c70390fadf789695c9ccbf285ae712416b3 ../third_party/miniply (heads/master)\n 0c539948c8d196ae338d91efbc8ca495f1ea0d1d ../third_party/parallel-sort (v1.1.1)\n-d22060043138b38e3aa01f766227ee0bd4e4f83e ../third_party/parallel-sort/sample/libs/cauldron\n 5bf2945de1a003cee07133b1e495fe9c6ffdc7e7 ../third_party/spz (v3.0.0)\n 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf ../third_party/zlib (v1.3.1)\n 794ea1b0afca0f020f4e57b6732332231fb23c70 ../third_party/zstd (v1.5.6)\n"
   },
-  "recordedAt": "2026-12-16T12:22:35.539Z",
+  "recordedAt": "2026-12-16T13:11:59.397Z",
   "outputs": [
     {
       "path": "dist/assets/decoder.mjs",
@@ -61,11 +61,11 @@
     },
     {
       "path": "dist/index.d.ts",
-      "sha256": "d66fa99ee7c44ce0916fbc7c9a668ffe45784ca5f616943c3a096ecf80605824"
+      "sha256": "e6b416344146b137c16dfed95eaa58659311fb5d83024bf41297c21ff0018a15"
     },
     {
       "path": "dist/index.js",
-      "sha256": "598d5ee46fd3f8f88665b375482f26c06b37d99f635ac4fd808bffc6ec030c36"
+      "sha256": "5997774dc2c9f0efd3ae8faa85ff51e4ff63ed1767a0c12a5edcb3598ae17ac5"
     },
     {
       "path": "dist/model-io/backing.d.ts",
@@ -92,6 +92,10 @@
       "sha256": "120bfd1f054bd81747d83f8137c0bfc6d7af48889c0486fb73b5bea436dba55c"
     },
     {
+      "path": "dist/model-io/publishers.d.ts",
+      "sha256": "0fb3ef21366084a87c216c9d10c51458a9469c47e7735222569f701e5b96be04"
+    },
+    {
       "path": "dist/model-io/spz-v4.d.ts",
       "sha256": "4f9d3b2c44ad7946a76dfacfbcbc7a7e46c14f5e1fe9f7a796f92dc5d4af1c39"
     },
@@ -113,7 +117,7 @@
     },
     {
       "path": "dist/react.js",
-      "sha256": "e0d0a516e2d9333782e11201786f628fed3f9605ffbdac1e74090716f0771779"
+      "sha256": "60b229a3fee56a15b233d04b6901189f814deab724eb0927292f90697a73d99a"
     },
     {
       "path": "dist/render-core/renderer.d.ts",
@@ -140,8 +144,8 @@
       "sha256": "b084e265ef8d0c991ed9ad71f05fb81dea7d86c8e6a2c0c732f7e62693a95f89"
     },
     {
-      "path": "dist/src-D6z3E25w.js",
-      "sha256": "dfef7614a8b17d00f4ee752b08994928a74f3c36e0745fb34efc3f49c5b18489"
+      "path": "dist/src-DZmgsmBM.js",
+      "sha256": "9c8d4893c4f4dac171a85cc1d8e1a8cb4df9c269d3caba6c66b72b32f7370a8f"
     },
     {
       "path": "dist/vue.d.ts",
@@ -149,7 +153,7 @@
     },
     {
       "path": "dist/vue.js",
-      "sha256": "e98e7cc4d502aa6240364108337b5257517dda9d2c66dfa2e1df74fcfc2a62c4"
+      "sha256": "62b9476f6b86710f87a7f7af8f0da8a694dee66bcc5346d615e281fd3f03d0d0"
     },
     {
       "path": "dist/web-adapters/dom.d.ts",
@@ -159,7 +163,7 @@
   "node": "24.14.1",
   "package": {
     "name": "@native3dgs/web",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "type": "module",
     "packageManager": "pnpm@11.4.0",
     "engines": {
@@ -282,7 +286,7 @@
     },
     {
       "path": "src/index.ts",
-      "sha256": "d45b63338fc5f1704c3c78abbb4e931e8c76421cbc8ef64294af2033b999c5cb"
+      "sha256": "71df318f95c040651216d1a3bb766b89905bf3110803b38ced9a53b9848193d3"
     },
     {
       "path": "src/model-io/backing.ts",
@@ -307,6 +311,10 @@
     {
       "path": "src/model-io/protection.ts",
       "sha256": "3b7712370abe180f0f38559c99346d111cb439ec7450212fc91cca9ab0939d9d"
+    },
+    {
+      "path": "src/model-io/publishers.ts",
+      "sha256": "7b16a9a475fb44f5b0b01114b25be67c498dbbd3f013c71c87851a5f4f17975a"
     },
     {
       "path": "src/model-io/spz-v4.ts",
@@ -402,7 +410,7 @@
     },
     {
       "path": "../include/model-io/protection.h",
-      "sha256": "be880d5069ca7094f41ae3bff0d18426920b712710def130bac41e805e340459"
+      "sha256": "4e6853c47fd3ebe65bbedee336a0913077cc6df4572dd496faac11b4e4d38854"
     },
     {
       "path": "tools/build-wasm.mjs",
@@ -418,7 +426,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "723c0115cbc32da738bfacdf2eb99f9b4438efbe3e468797bf9a204f96bb946d"
+      "sha256": "c5c6afd35d6d578df7386c4c6fae76de37cba86355187839fc7e0e3c52b185ab"
     },
     {
       "path": "vite.config.ts",

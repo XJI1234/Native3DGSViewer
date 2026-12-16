@@ -2,12 +2,12 @@
 
 可嵌入的 TypeScript/WebGPU 3DGS 引擎。C++20/WASM 解码 PLY/SPZ，独立 Worker 处理文件，WGSL 执行投影、SH0–3、全局稳定 radix 排序和透明绘制。React/Vue 是同一 SDK 的可选子路径。
 
-0.3.0：SPZ v4 已接入有界 Zstd/OPFS 解码和自动批次预算。
+0.3.1：SPZ v4 已接入有界 Zstd/OPFS 解码和自动批次预算。
 本机完整加载 390 万点 SH3 v4，64 MiB CPU 策略预算下仍保留全部点和 SH；
 WASM 堆实测 16 MiB，GPU/磁盘另计。见 [算法分析与验证](docs/verification/spz-v4-2026-10-25.md)。
 升级时需同时更换 Worker 和两套 WASM 资产，见 [preview.4 迁移](docs/SDK-migration-preview4.md)。
 
-当前工程版本为 0.3.0。其他浏览器/系统、移动触控、SIMD 和云客户端需独立实施或验收。实际门槛见[验收报告](docs/verification/implementation-report.md)。
+当前工程版本为 0.3.1。其他浏览器/系统、移动触控、SIMD 和云客户端需独立实施或验收。实际门槛见[验收报告](docs/verification/implementation-report.md)。
 
 preview.4 已通过67个CPU测试、24个契约测试（含WASM与基准守护）、38/38完整加载，最大22,480,361点保留全部SH3。双帧调度、阶段消融、连续Web/Spark对照及当前审查证据见[连续交互调优](docs/verification/parallel-optimization-2026-10-05.md)。0.2.2-preview.1的GPU/图像、独立SDK消费、100次生命周期和5分钟稳定性见[大型模型优化验收](docs/verification/large-model-optimization-report.md)，其六轮OCR处理记录见[审查报告](docs/verification/ocr-review-report.md)。历史长稳和无节流数据保留原协议；物理扫描输出与跨平台门槛仍待验收。
 

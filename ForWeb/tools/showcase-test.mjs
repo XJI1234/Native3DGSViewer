@@ -66,6 +66,20 @@ try {
                         await page.getByText('导出设备请求').click();
                         await (await download).saveAs(path('browser.gsreq'));
                         await page.reload();
+                        page.on('dialog', (dialog) => dialog.accept());
+                        const key = page.locator('input[accept=".gspub"]');
+                        const summary = page.locator('summary').filter({ hasText: '发布公钥' });
+                        await expect(key).toBeEnabled();
+                        await summary.click();
+                        await key.setInputFiles(path('publisher.gspub'));
+                        await expect(summary).toContainText('1');
+                        await key.setInputFiles(join(fixture, 'second.gspub'));
+                        await expect(summary).toContainText('2');
+                        await key.setInputFiles(path('publisher.gspub'));
+                        await expect(page.getByText(/公钥已存在/)).toBeVisible();
+                        await page.reload();
+                        await expect(summary).toContainText('2');
+                        await page.unroute('**/publisher.gspub');
                     }
                     for (const [ext, count] of [
                         ['espz', /786,?233/],
@@ -149,9 +163,24 @@ try {
                         } else {
                             const input = page.locator('input[accept=".gslic"]');
                             await expect(input).toBeEnabled();
+                            const folder = mkdtempSync(path('local-'));
+                            copyFileSync(path(model), join(folder, model));
+                            const selected = ext === 'eply' ? 'model.gslic' : model + '.gslic';
+                            if (ext === 'eply') {
+                                const corrupt = readFileSync(license);
+                                corrupt[420] ^= 1;
+                                writeFileSync(join(folder, model + '.gslic'), corrupt);
+                            }
+                            copyFileSync(license, join(folder, selected));
+                            await page.locator('input[webkitdirectory]').setInputFiles(folder);
+                            await expect(page.getByText('已自动匹配 ' + selected)).toBeVisible();
+                            await checkCount(count);
+                            await page.reload();
+                            await expect(input).toBeEnabled();
+                            await page.locator('input[accept^=".ply"]').setInputFiles(path(model));
+                            await expect(page.getByText(/未找到有效许可/)).toBeVisible();
                             await input.setInputFiles(license);
                             await expect(page.getByText(/已验证/)).toBeVisible();
-                            await page.locator('input[accept^=".ply"]').setInputFiles(path(model));
                             await checkCount(count);
                             await expect(page.locator('dd[role=status]')).toHaveText('可以浏览');
                             assert.equal(requests, 0);
@@ -160,6 +189,12 @@ try {
                     }
                     await page.getByText('关闭模型', { exact: true }).click();
                     await checkCount(/^0$/);
+                    if (!enabled) {
+                        const summary = page.locator('summary').filter({ hasText: '发布公钥' });
+                        await summary.click();
+                        await page.getByText('移除公钥', { exact: true }).first().click();
+                        await expect(summary).toContainText('1');
+                    }
                 } catch (error) {
                     console.error((await page.locator('body').innerText()).slice(0, 600));
                     throw error;
